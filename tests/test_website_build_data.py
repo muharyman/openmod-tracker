@@ -295,6 +295,13 @@ class TestPeople:
         ]
         assert build_data.top_organisations(work[4:], companies) == []
 
+    def test_count_people(self):
+        """The most frequent employer comes first, and equal ones are sorted by name."""
+        people = {"company": ["mit", "kth", "dtu", "kth", None], "location": "DEU"}
+        result = build_data.count_people(pd.DataFrame(people | {"classification": "x"}))
+        assert result["organisations"] == [["KTH", 2], ["DTU", 1], ["MIT", 1]]
+        assert (result["total"], result["employed"]) == (5, 4)
+
     @pytest.mark.parametrize(
         ("found", "written", "expected"),
         [

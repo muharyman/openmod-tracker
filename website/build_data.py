@@ -395,17 +395,23 @@ def correct_places(countries: pd.Series, written: pd.Series) -> pd.Series:
     return result
 
 
+def frequent(values: pd.Series) -> dict:
+    """Count each value, the most frequent first and equal ones by name, on every computer the same."""
+    counts = values.value_counts().sort_index()
+    return counts.sort_values(ascending=False, kind="stable").to_dict()
+
+
 def count_people(users: pd.DataFrame) -> dict:
     """Count people by type, country and organisation."""
-    companies = users["company"].value_counts()
+    companies = frequent(users["company"])
     return {
         "total": len(users),
-        "types": users["classification"].value_counts().to_dict(),
+        "types": frequent(users["classification"]),
         "located": int(users["location"].notna().sum()),
-        "countries": users["location"].value_counts().to_dict(),
-        "employed": int(companies.sum()),
+        "countries": frequent(users["location"]),
+        "employed": sum(companies.values()),
         "organisations": [
-            [organisation_name(name), int(n)] for name, n in companies.head(15).items()
+            [organisation_name(name), n] for name, n in list(companies.items())[:15]
         ],
     }
 
@@ -662,7 +668,7 @@ def describe_ecosystem(
         "tracked": int(df["repo"].nunique()),
         "users": count_people(users),
         "countryTypes": {
-            country: group["classification"].value_counts().to_dict()
+            country: frequent(group["classification"])
             for country, group in located.groupby("location")
         },
         "security": {
