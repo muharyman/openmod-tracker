@@ -4,17 +4,10 @@
 
 // The profile of one tool: the head, a summary, and then the numbers behind it.
 
-import { $, addDays, addMonths, change, day, esc, many, month, monthShort, num, part, percent, round, sum, versus } from './ui.js';
-import { about, BY, details, ecosystem, findTools, installMonths, LICENCE_GROUPS, licenceName, site, TASKS, TOOLS, world } from './data.js';
-import { PRESETS, rank } from './score.js';
-import { ANSWERS, commands, days, links, standing } from './answers.js';
-import { area, bars, choice, KINDS, legend, monthMarks, press, rows, spread, strip, watch } from './charts.js';
-import { CHECKS, checkUrl, WEIGHTS } from './checks.js';
-import { height, tower } from './iso.js';
-import { worldMap } from './map.js';
-import { disclosed, lists } from './people.js';
-import { button as compareButton } from './basket.js';
-import { jumpBar, jumps } from './jump.js';
+import { $, addDays, addMonths, change, day, esc, jumpBar, jumps, many, month, monthShort, num, part, percent, round, sum, versus } from './ui.js';
+import { about, ANSWERS, BY, CHECKS, checkUrl, commands, days, details, ecosystem, findTools, installMonths, LICENCE_GROUPS, licenceName, links, PRESETS, rank, site, standing, TASKS, TOOLS, WEIGHTS, world } from './data.js';
+import { area, bars, choice, disclosed, height, KINDS, legend, lists, monthMarks, press, rows, spread, strip, tower, watch, worldMap } from './charts.js';
+import { compareButton } from './pick.js';
 
 const REPO = 'https://github.com/open-energy-transition/openmod-tracker';
 const LAST_MONTH = site.end.slice(0, 7);

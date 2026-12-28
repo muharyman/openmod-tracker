@@ -6,8 +6,7 @@
 
 import { $, $$, calm, day, esc, many, num, opens, part, textWidth, tips, toolAt } from './ui.js';
 import { about, BY, FAMILIES, site, TASKS, TOOLS } from './data.js';
-import { lights } from './charts.js';
-import { box, city, street } from './iso.js';
+import { box, city, lights, street } from './charts.js';
 
 const REPO = 'https://github.com/open-energy-transition/openmod-tracker';
 const count = (test) => TOOLS.filter(test).length;

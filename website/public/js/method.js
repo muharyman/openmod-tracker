@@ -5,12 +5,9 @@
 // How to read a tower, where the tools and the numbers come from, how we count and score,
 // and what the numbers cannot tell.
 
-import { $, day, esc, many, month, num, part, percent, round, sum } from './ui.js';
-import { BY, ecosystem, FAMILIES, installMonths, LICENCE_GROUPS, licenceName, site, TASKS, TOOLS, WORK } from './data.js';
-import { KEYS, MEASURES, pointsOf, PRESETS, rank, WORDS } from './score.js';
-import { legend, rows, watch } from './charts.js';
-import { box, crane, height, pane, windows } from './iso.js';
-import { jumpBar, jumps } from './jump.js';
+import { $, day, esc, jumpBar, jumps, many, month, num, part, percent, round, sum } from './ui.js';
+import { BY, ecosystem, FAMILIES, installMonths, KEYS, LICENCE_GROUPS, licenceName, MEASURES, pointsOf, PRESETS, rank, site, TASKS, TOOLS, WORDS, WORK } from './data.js';
+import { box, crane, height, legend, pane, rows, watch, windows } from './charts.js';
 
 const REPO = 'https://github.com/open-energy-transition/openmod-tracker';
 const count = (test) => TOOLS.filter(test).length;

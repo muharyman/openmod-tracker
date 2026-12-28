@@ -5,10 +5,9 @@
 // The ranking: say what matters to you, and the tools line up. The same list is also a table and a plot.
 
 import { $, $$, calm, day, esc, explain, list, many, num, opens, textWidth } from './ui.js';
-import { about, FAMILIES, LICENCE_GROUPS, licenceName, site, TASKS, TOOLS } from './data.js';
-import { KEYS, known, MEASURES, pointsOf, PRESETS, rank, WORDS, written } from './score.js';
-import { button as compareButton } from './basket.js';
+import { about, FAMILIES, KEYS, LICENCE_GROUPS, licenceName, MEASURES, pointsOf, PRESETS, rank, site, TASKS, TOOLS, WORDS, written } from './data.js';
 import { area, lights, watch } from './charts.js';
+import { compareButton } from './pick.js';
 
 const PAGE = 40;
 const FRESH = { weights: PRESETS.balanced.weights, q: '', task: '', family: '', licence: '', paid: false, unlicensed: false, ranges: {}, view: 'ranking' };

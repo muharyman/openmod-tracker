@@ -6,6 +6,8 @@ SPDX-PackageDownloadLocation = "https://github.com/open-energy-transition/openmo
 [[annotations]]
 path = [
     ".github/pull_request_template.md",
+    # Made from the public domain map data of Natural Earth, https://www.naturalearthdata.com
+    "website/public/assets/world.json",
 ]
 SPDX-FileCopyrightText = "openmod-tracker contributors"
 SPDX-License-Identifier = "CC0-1.0"
@@ -15,7 +17,8 @@ path = [
     "inventory/manual_cache/**",
     "inventory/output/**",
     "user_analysis/output/**",
-    "code_quality/output/**"
+    "code_quality/output/**",
+    "website/checked_packages.csv",
 ]
 SPDX-FileCopyrightText = "openmod-tracker contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -23,7 +26,8 @@ SPDX-License-Identifier = "CC-BY-4.0"
 [[annotations]]
 path = [
     "pixi.lock",
-    "website/requirements.txt"
+    "website/requirements.txt",
+    "website/public/assets/icon.svg",
 ]
 SPDX-FileCopyrightText = "openmod-tracker contributors"
 SPDX-License-Identifier = "MIT"
@@ -40,25 +44,6 @@ SPDX-FileCopyrightText = "openmod-tracker contributors"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = [
-    "website/checked_packages.csv",
-    "website/public/data/**"
-]
-SPDX-FileCopyrightText = "openmod-tracker contributors"
-SPDX-License-Identifier = "CC-BY-4.0"
-
-[[annotations]]
-path = "website/public/assets/icon.svg"
-SPDX-FileCopyrightText = "openmod-tracker contributors"
-SPDX-License-Identifier = "MIT"
-
-# Made from the public domain map data of Natural Earth, https://www.naturalearthdata.com
-[[annotations]]
-path = "website/public/assets/world.json"
-SPDX-FileCopyrightText = "openmod-tracker contributors"
-SPDX-License-Identifier = "CC0-1.0"
-
-[[annotations]]
-path = "website/public/fonts/plus-jakarta-sans-*"
+path = "website/public/fonts/*"
 SPDX-FileCopyrightText = "2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)"
 SPDX-License-Identifier = "OFL-1.1"

@@ -35,6 +35,7 @@ coverage.xml
 .*[cC]ache*
 
 # Project-specific
+website/public/data/
 .ipynb_checkpoints
 .env
 logs/

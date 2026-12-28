@@ -5,21 +5,16 @@
 // Up to four tools side by side. The page is one table: each tool has a column, with its name and its tower on top.
 
 import { $, addMonths, day, esc, list, many, month, num, round, sum } from './ui.js';
-import { about, BY, details, installMonths, licenceName, TASKS, TOOLS, WORK } from './data.js';
-import { KEYS, MEASURES, pointsOf } from './score.js';
-import { ANSWERS, commands } from './answers.js';
-import { bars, monthMarks, watch } from './charts.js';
-import { CHECKS, checkUrl } from './checks.js';
-import { height, tower } from './iso.js';
-import * as basket from './basket.js';
-import { combobox, field } from './search.js';
+import { about, ANSWERS, BY, CHECKS, checkUrl, commands, details, installMonths, KEYS, licenceName, MEASURES, pointsOf, TASKS, TOOLS, WORK } from './data.js';
+import { bars, height, monthMarks, tower, watch } from './charts.js';
+import { address, collect, collected, combobox, field, MOST } from './pick.js';
 
 /** Each tool keeps its colour while it is on the page, whatever happens to the others. */
 const SLOTS = [{ family: 'py', colour: 'var(--m-1)' }, { family: 'etc', colour: 'var(--m-4)' }, { family: 'jl', colour: 'var(--m-2)' }, { family: 'gm', colour: 'var(--m-5)' }];
 let picked = []; // { t, slot }
 
 const add = (slug) => {
-  if (!BY[slug] || picked.length >= basket.MOST || picked.some(({ t }) => t.slug === slug)) return;
+  if (!BY[slug] || picked.length >= MOST || picked.some(({ t }) => t.slug === slug)) return;
   picked = [...picked, { t: BY[slug], slot: SLOTS.find((s) => !picked.some((p) => p.slot === s)) }];
 };
 const remove = (slug) => { picked = picked.filter(({ t }) => t.slug !== slug); };
@@ -84,7 +79,7 @@ const history = (all) => {
 const starts = () => Object.entries(TASKS).map(([k, { name }]) => ({ name, tools: TOOLS.filter((t) => t.tasks.includes(k)).slice(0, 3) })).filter(({ tools }) => tools.length > 1);
 const start = () => `<ul class="starts">${starts().map(({ name, tools }) => {
   const k = 1.6, step = 32, top = Math.max(...tools.map(height)) * k;
-  return `<li><a href="${basket.address(tools.map((t) => t.slug))}"><svg viewBox="-14 ${round(-top - 8)} ${step * 3} ${round(top + 15)}" width="${step * 3}" height="${round(top + 15)}" aria-hidden="true">${tools.map((t, i) => `<g class="tower ${SLOTS[i].family}">${tower(t, i * step, 0, 12, k, { shadow: false, minimum: 36 })}</g>`).join('')}</svg><span><b>${name}</b>${list(tools.map((t) => esc(t.name)))}</span></a></li>`;
+  return `<li><a href="${address(tools.map((t) => t.slug))}"><svg viewBox="-14 ${round(-top - 8)} ${step * 3} ${round(top + 15)}" width="${step * 3}" height="${round(top + 15)}" aria-hidden="true">${tools.map((t, i) => `<g class="tower ${SLOTS[i].family}">${tower(t, i * step, 0, 12, k, { shadow: false, minimum: 36 })}</g>`).join('')}</svg><span><b>${name}</b>${list(tools.map((t) => esc(t.name)))}</span></a></li>`;
 }).join('')}</ul>`;
 
 // ------------------------------------------------------------------ Everything together
@@ -94,15 +89,15 @@ export const title = () => (picked.length ? `Compare ${list(picked.map(({ t }) =
 export const show = (main, rest, replace) => {
   picked = [];
   const asked = rest.split('--').filter((slug) => BY[slug]);
-  for (const slug of asked.length ? asked : basket.all()) add(slug);
+  for (const slug of asked.length ? asked : collected()) add(slug);
   main.innerHTML = '<div></div>';
   const root = main.firstElementChild;
   watch(root);
 
   const draw = async (focus) => {
-    const slugs = picked.map(({ t }) => t.slug), full = picked.length === basket.MOST;
-    replace(slugs.length ? basket.address(slugs) : '#compare');
-    basket.set(slugs);
+    const slugs = picked.map(({ t }) => t.slug), full = picked.length === MOST;
+    replace(slugs.length ? address(slugs) : '#compare');
+    collect(slugs);
     document.title = `${title()}, openmod-tracker`;
     const head = '<h1>Compare tools</h1>', pick = full ? '<p>Four tools fit at most. Remove one to add another.</p>' : `<div class="pick">${field('add', 'Add a tool')}</div>`;
     root.innerHTML = picked.length ? `<table class="sheet" style="--n:${picked.length}"><caption class="vh">${esc(title())}</caption><thead><tr><td>${head}</td>${names()}</tr></thead>

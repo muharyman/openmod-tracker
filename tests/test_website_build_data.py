@@ -28,16 +28,13 @@ sys.path.insert(0, str(WEBSITE_DIR))
 build_data = load_module_from_file(WEBSITE_DIR / "build_data.py", "build_data")
 
 END = pd.Timestamp("2026-09-26 12:00")
-COLUMNS = [
-    "username",
-    "interaction",
-    "subtype",
-    "number",
-    "created",
-    "closed",
-    "merged",
-    "repo",
-]
+COLUMNS = "username interaction subtype number created closed merged repo".split()
+
+
+def row(name, interaction, subtype=None, number=None, closed=None, merged=None):
+    """Describe something that a person did on the first day of 2026."""
+    created = "2026-01-01"
+    return (name, interaction, subtype, number, created, closed, merged, "gh:a/b")
 
 
 def interactions(tmp_path: Path, rows: list[tuple]) -> pd.DataFrame:
@@ -161,27 +158,13 @@ class TestInteractions:
 
     def test_repeated_rows_count_once(self, tmp_path):
         """The CSV file holds some rows twice."""
-        row = (
-            "ann",
-            "commit",
-            "default_branch",
-            None,
-            "2026-01-01",
-            None,
-            None,
-            "gh:a/b",
-        )
-        assert len(interactions(tmp_path, [row, row])) == 1
+        commit = row("ann", "commit", "default_branch")
+        assert len(interactions(tmp_path, [commit, commit])) == 1
 
     def test_repository_names_ignore_case(self, tmp_path):
         """The same repository is written with and without capitals."""
-        df = interactions(
-            tmp_path,
-            [
-                ("ann", "fork", None, None, "2026-01-01", None, None, "gh:A/B"),
-                ("ann", "fork", None, None, "2026-01-01", None, None, "gh:a/b"),
-            ],
-        )
+        fork = row("ann", "fork")
+        df = interactions(tmp_path, [fork, (*fork[:-1], "gh:A/B")])
         assert df["repo"].unique().tolist() == ["gh:a/b"]
 
     @pytest.mark.parametrize(
@@ -189,81 +172,38 @@ class TestInteractions:
     )
     def test_bots_are_left_out(self, tmp_path, name):
         """Work by software is not work by people."""
-        rows = [
-            (user, "pr", "comment", 1, "2026-01-01", None, None, "gh:a/b")
-            for user in ["ann", name]
-        ]
+        rows = [row(user, "pr", "comment", 1) for user in ["ann", name]]
         assert interactions(tmp_path, rows)["username"].tolist() == ["ann"]
 
     def test_commits_without_account_stay(self, tmp_path):
         """A commit counts although its author has no account. A comment without author does not."""
-        df = interactions(
-            tmp_path,
-            [
-                (
-                    None,
-                    "commit",
-                    "default_branch",
-                    None,
-                    "2026-01-01",
-                    None,
-                    None,
-                    "gh:a/b",
-                ),
-                (None, "issue", "comment", 1, "2026-01-01", None, None, "gh:a/b"),
-            ],
-        )
-        assert df["kind"].tolist() == ["commits"]
+        rows = [row(None, "commit", "default_branch"), row(None, "issue", "comment", 1)]
+        assert interactions(tmp_path, rows)["kind"].tolist() == ["commits"]
 
     def test_items_keep_their_latest_state(self, tmp_path):
         """A pull request that was seen open and later merged counts once, as merged."""
-        df = interactions(
-            tmp_path,
-            [
-                ("ann", "pr", "author", 7, "2026-01-01", None, None, "gh:a/b"),
-                (
-                    "ann",
-                    "pr",
-                    "author",
-                    7,
-                    "2026-01-01",
-                    "2026-01-03",
-                    "2026-01-03",
-                    "gh:a/b",
-                ),
-                ("ann", "issue", "author", 7, "2026-01-01", None, None, "gh:a/b"),
-            ],
-        )
+        rows = [
+            row("ann", "pr", "author", 7),
+            row("ann", "pr", "author", 7, closed="2026-01-03", merged="2026-01-03"),
+            row("ann", "issue", "author", 7),
+        ]
+        df = interactions(tmp_path, rows)
         assert sorted(df["kind"]) == ["issues", "pulls"]
         assert build_data.days_open(df, "pulls").tolist() == [2.0]
         assert build_data.days_open(df, "issues").empty
 
     def test_closed_pull_requests_are_not_merged(self, tmp_path):
         """A pull request that somebody closed without merging has no time to merge."""
-        rows = [("ann", "pr", "author", 1, "2026-01-01", "2026-01-02", None, "gh:a/b")]
+        rows = [row("ann", "pr", "author", 1, closed="2026-01-02")]
         df = interactions(tmp_path, rows)
         assert build_data.days_open(df, "pulls").empty
         assert build_data.reviewed(df) == {"n": 0, "of": 1}
 
     def test_talk_counts_silence(self, tmp_path):
         """An item without any comment counts as zero, and reviews count like comments."""
-        opened = [
-            (
-                "ann",
-                "pr",
-                "author",
-                n,
-                "2026-01-01",
-                "2026-01-02",
-                "2026-01-02",
-                "gh:a/b",
-            )
-            for n in [1, 2]
-        ]
-        said = [
-            ("bob", "pr", kind, 1, "2026-01-02", None, None, "gh:a/b")
-            for kind in ["comment", "review"]
-        ]
+        day = "2026-01-02"
+        opened = [row("ann", "pr", "author", n, closed=day, merged=day) for n in [1, 2]]
+        said = [row("bob", "pr", kind, 1) for kind in ["comment", "review"]]
         df = interactions(tmp_path, opened + said)
         assert build_data.talk_per_item(df, "pulls").tolist() == [2, 0]
         assert build_data.reviewed(df) == {"n": 1, "of": 2}
@@ -349,6 +289,17 @@ class TestPeople:
             ["ann@…", 1, 0, 0, 0],
         ]
 
+    def test_top_organisations(self):
+        """Organisations are sorted by the work of their people, then by name."""
+        names = ["ann", "bob", "cem", "cem", "dee"]
+        work = pd.DataFrame({"username": names, "kind": "commits"})
+        companies = pd.Series({"ann": "mit", "bob": "mit", "cem": "dtu", "eve": "kth"})
+        assert build_data.top_organisations(work, companies) == [
+            ["DTU", 1, 2, 0, 0, 0],
+            ["MIT", 2, 2, 0, 0, 0],
+        ]
+        assert build_data.top_organisations(work[4:], companies) == []
+
     @pytest.mark.parametrize(
         ("found", "written", "expected"),
         [
@@ -416,6 +367,10 @@ class TestFiles:
     def test_everything_is_json(self, built):
         """No missing value is left that JSON cannot store."""
         assert json.dumps(built, allow_nan=False)
+
+    def test_date_of_the_numbers(self, built, tools):
+        """No tool changed after the day on which the numbers were collected."""
+        assert max(tool["updated"] for tool in tools.values()) <= built[0]["updated"]
 
     def test_every_tool_is_there_once(self, tools, details):
         """Every tool with statistics has a summary and details."""

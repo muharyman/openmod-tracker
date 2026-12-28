@@ -2,21 +2,28 @@
 #
 # SPDX-License-Identifier: MIT
 
+# /// script
+# requires-python = ">=3.12,<3.15"
+# dependencies = ["click", "pandas==2.3.3"]
+# ///
+
 """Turn the inventory and user analysis CSV files into the JSON files the website reads.
 
 This script is the only place that knows the layout of the back-end output.
-It reads the CSV files, never writes to them, and stores:
+It reads the CSV files, never writes to them, and stores in `website/public/data`:
 
 - `site.json`: one summary per tool and the figures for the whole ecosystem, read on every page.
 - `details-<n>.json`: the long history of about twenty tools each, read when a tool profile is opened.
 
-Usage: `python website/build_data.py [--out-dir website/public/data]`
+These files are not in git. Every deployment makes them again. To open the website on your own computer:
+
+    uv run website/build_data.py
+    python -m http.server -d website/public
 """
 
 import json
 import math
 import re
-import subprocess
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -29,50 +36,14 @@ INVENTORY_DIR = ROOT / "inventory" / "output"
 USER_DIR = ROOT / "user_analysis" / "output"
 
 #: Accounts that belong to software, not to people.
-BOTS = "|".join(
-    [
-        "-bot",
-        r"\[bot\]",
-        "actions",
-        "dependabot",
-        "JuliaTagBot",
-        "pudlbot",
-        "codebot",
-        "renovate",
-        "sonarqube",
-        "codecov",
-        "coveralls",
-        "pre-commit-ci",
-        "pull-request-size",
-        "copilot",
-        "github-advanced-security",
-        "coderabbitai",
-    ]
+BOTS = (
+    r"-bot|\[bot\]|actions|dependabot|JuliaTagBot|pudlbot|codebot|renovate|sonarqube|codecov|coveralls|"
+    "pre-commit-ci|pull-request-size|copilot|github-advanced-security|coderabbitai"
 )
-
 LICENCE_GROUPS = {
-    "permissive": [
-        "apache-2.0",
-        "bsd-2-clause",
-        "bsd-3-clause",
-        "bsd-3-clause-clear",
-        "cc0-1.0",
-        "cc-by-4.0",
-        "mit",
-    ],
-    "copyleft": [
-        "agpl-3.0",
-        "epl-2.0",
-        "eupl-1.2",
-        "gpl-2.0",
-        "gpl-3.0",
-        "gpl-3.0+",
-        "lgpl-2.1",
-        "lgpl-3.0",
-        "mpl-2.0",
-    ],
+    "permissive": "apache-2.0 bsd-2-clause bsd-3-clause bsd-3-clause-clear cc0-1.0 cc-by-4.0 mit",
+    "copyleft": "agpl-3.0 epl-2.0 eupl-1.2 gpl-2.0 gpl-3.0 gpl-3.0+ lgpl-2.1 lgpl-3.0 mpl-2.0",
 }
-
 #: Languages that only run with software you have to pay for.
 PAID_LANGUAGES = ["GAMS", "MATLAB", "JetBrains MPS", "PowerBuilder", "AMPL"]
 
@@ -84,22 +55,10 @@ DAY_BINS = [1, 7, 30, 90, 365, np.inf]
 TALK_BINS = [0, 2, 5, 10, 20, np.inf]
 
 #: Free text that people put in the company field, but that does not name an organisation.
-NOT_ORGANISATIONS = [
-    "china",
-    "freelance",
-    "freelancer",
-    "home",
-    "independent",
-    "independent consultant",
-    "n/a",
-    "none",
-    "personal",
-    "private",
-    "self",
-    "self employed",
-    "self-employed",
-    "student",
-]
+NOT_ORGANISATIONS = (
+    "china,freelance,freelancer,home,independent,independent consultant,n/a,none,personal,private,self,"
+    "self employed,self-employed,student"
+).split(",")
 #: Other spellings of an organisation that is already listed under another name.
 SAME_ORGANISATION = {
     "georgia tech": "georgia institute of technology",
@@ -147,13 +106,14 @@ ACRONYMS = (
 N_DETAIL_FILES = 12
 
 
+def read(name: str) -> pd.DataFrame:
+    """Load a file of the inventory with one row per tool."""
+    return pd.read_csv(INVENTORY_DIR / f"{name}.csv", index_col="id")
+
+
 def repo_key(url: str) -> str:
     """Convert a repository URL to the `gh:owner/repo` key used in the user analysis output."""
-    return (
-        url.lower()
-        .replace("https://github.com/", "gh:")
-        .replace("https://gitlab.com/", "gl:")
-    )
+    return re.sub(r"^https://git(hub|lab)\.com/", lambda m: f"g{m[1][0]}:", url.lower())
 
 
 def slugify(tool_id: str) -> str:
@@ -163,16 +123,12 @@ def slugify(tool_id: str) -> str:
 
 def clean(value):
     """Convert pandas and numpy values to what JSON can store; missing becomes None."""
-    if value is None or value is pd.NaT:
+    if isinstance(value, np.generic):
+        value = value.item()
+    if value is pd.NaT or (isinstance(value, float) and math.isnan(value)):
         return None
-    if isinstance(value, float | np.floating):
-        if math.isnan(value):
-            return None
-        return int(value) if float(value).is_integer() else round(float(value), 6)
-    if isinstance(value, np.integer):
-        return int(value)
-    if isinstance(value, np.bool_):
-        return bool(value)
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else round(value, 6)
     return value
 
 
@@ -215,30 +171,9 @@ def licence_group(licence: str | None) -> str:
     if licence is None:
         return "none"
     for group, licences in LICENCE_GROUPS.items():
-        if licence in licences:
+        if licence in licences.split():
             return group
     return "other"
-
-
-def last_update() -> str:
-    """Return the date on which the tool statistics last changed, taken from the git history."""
-    path = INVENTORY_DIR / "stats.csv"
-    result = subprocess.run(
-        ["git", "log", "-1", "--format=%cs", "--", str(path)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return (
-        result.stdout.strip()
-        or pd.Timestamp(path.stat().st_mtime, unit="s").date().isoformat()
-    )
-
-
-# ----------------------------------------------------------------------------
-# Interactions with the repositories
-# ----------------------------------------------------------------------------
 
 
 def load_interactions(path: Path = USER_DIR / "repo_interactions.csv") -> pd.DataFrame:
@@ -284,16 +219,7 @@ def load_interactions(path: Path = USER_DIR / "repo_interactions.csv") -> pd.Dat
         .sort_values(["closed_at", "created"], na_position="first")
         .drop_duplicates(["repo", "kind", "number"], keep="last")
     )
-    columns = [
-        "username",
-        "kind",
-        "item",
-        "number",
-        "created",
-        "done",
-        "closed_at",
-        "repo",
-    ]
+    columns = "username kind item number created done closed_at repo".split()
     return (
         pd.concat([df[~is_item], items])[columns]
         # Plain objects are faster to group than the string type.
@@ -381,59 +307,52 @@ def absence_factor(commits: pd.DataFrame) -> int | None:
     return int((share < 0.5).sum()) + 1 if len(share) else None
 
 
-def top_people(work: pd.DataFrame, n: int = 10) -> list[list]:
-    """List the people who did most, with their commits, pull requests, issues and feedback."""
-    table = (
-        work.dropna(subset=["username"])
-        .groupby(["username", "kind"])
-        .size()
-        .unstack(fill_value=0)
-        .reindex(columns=WORK, fill_value=0)
-    )
+def count_kinds(df: pd.DataFrame) -> dict[str, int]:
+    """Count the interactions of each kind."""
+    counts = df["kind"].value_counts()
+    return {kind: int(counts.get(kind, 0)) for kind in [*WORK, "stars", "forks"]}
+
+
+def most_work(work: pd.DataFrame, by: str, n: int) -> list[list]:
+    """List who did most, with their commits, pull requests, issues, and comments and reviews together."""
+    table = work.groupby([by, "kind"]).size().unstack(fill_value=0)
+    table = table.reindex(columns=WORK, fill_value=0)
     table["feedback"] = table.pop("comments") + table.pop("reviews")
-    order = (
-        table.assign(total=table.sum(axis=1))
-        .reset_index()
-        .sort_values(["total", "username"], ascending=[False, True])
-        .head(n)
-    )
+    table = table.assign(total=table.sum(axis=1)).reset_index()
+    table = table.sort_values(["total", by], ascending=[False, True]).head(n)
+    return table.drop(columns="total").to_numpy().tolist()
+
+
+def top_people(work: pd.DataFrame, n: int = 10) -> list[list]:
+    """List the people who did most."""
     # Commits without an account come with an email address, which is nobody's business here.
-    names = order["username"].str.replace(r"@.*", "@…", regex=True)
-    return (
-        order.assign(username=names)[
-            ["username", "commits", "pulls", "issues", "feedback"]
-        ]
-        .to_numpy()
-        .tolist()
-    )
+    return [
+        [re.sub("@.*", "@…", name), *counts]
+        for name, *counts in most_work(work, "username", n)
+    ]
 
 
 def top_organisations(
     work: pd.DataFrame, companies: pd.Series, n: int = 5
 ) -> list[list]:
-    """List the organisations whose people did most, split by kind of work."""
-    named = work.assign(company=work["username"].map(companies)).dropna(
-        subset=["company"]
-    )
-    if named.empty:
-        return []
-    table = (
-        named.groupby(["company", "kind"])
-        .size()
-        .unstack(fill_value=0)
-        .reindex(columns=WORK, fill_value=0)
-    )
-    table["feedback"] = table.pop("comments") + table.pop("reviews")
-    table["people"] = named.groupby("company")["username"].nunique()
-    total = table[["commits", "pulls", "issues", "feedback"]].sum(axis=1)
-    table = table.assign(total=total).sort_values("total", ascending=False).head(n)
+    """List the organisations whose people did most, with the number of these people."""
+    work = work.assign(company=work["username"].map(companies))
+    people = work.groupby("company")["username"].nunique()
     return [
-        [organisation_name(company), *map(int, row)]
-        for company, row in zip(
-            table.index,
-            table[["people", "commits", "pulls", "issues", "feedback"]].to_numpy(),
-        )
+        [organisation_name(name), int(people[name]), *counts]
+        for name, *counts in most_work(work, "company", n)
     ]
+
+
+def handling(df: pd.DataFrame) -> dict:
+    """Describe how long pull requests and issues stayed open and what people said about them."""
+    return {
+        "merge": spread(days_open(df, "pulls"), DAY_BINS),
+        "close": spread(days_open(df, "issues"), DAY_BINS),
+        "pullTalk": spread(talk_per_item(df, "pulls"), TALK_BINS),
+        "issueTalk": spread(talk_per_item(df, "issues"), TALK_BINS),
+        "reviewed": reviewed(df),
+    }
 
 
 def work_summary(df: pd.DataFrame, companies: pd.Series) -> dict:
@@ -443,17 +362,7 @@ def work_summary(df: pd.DataFrame, companies: pd.Series) -> dict:
         "people": int(work["username"].nunique()),
         "contributors": top_people(work),
         "organisations": top_organisations(work, companies),
-        "merge": spread(days_open(df, "pulls"), DAY_BINS),
-        "close": spread(days_open(df, "issues"), DAY_BINS),
-        "pullTalk": spread(talk_per_item(df, "pulls"), TALK_BINS),
-        "issueTalk": spread(talk_per_item(df, "issues"), TALK_BINS),
-        "reviewed": reviewed(df),
-    }
-
-
-# ----------------------------------------------------------------------------
-# People
-# ----------------------------------------------------------------------------
+    } | handling(df)
 
 
 def load_users() -> pd.DataFrame:
@@ -479,7 +388,7 @@ def correct_places(countries: pd.Series, written: pd.Series) -> pd.Series:
         countries: ISO 3166 alpha-3 code of each person, as found by the user analysis.
         written: Location as each person wrote it, with the same index.
     """
-    result = countries.replace({"not found": np.nan, "ATA": np.nan})
+    result = countries.where(~countries.isin(["not found", "ATA"]))
     for place, country in PLACES.items():
         named = written.str.contains(rf"\b{place}\b", case=False, na=False)
         result = result.mask(named & result.notna(), country)
@@ -531,58 +440,33 @@ def related_tools(by_repo: pd.DataFrame, repos: dict[str, str]) -> dict[str, lis
     return result
 
 
-# ----------------------------------------------------------------------------
-# Tools
-# ----------------------------------------------------------------------------
-
-
 def load_tools() -> pd.DataFrame:
     """Join everything the inventory knows about each tool, one row per tool."""
-    stats = pd.read_csv(INVENTORY_DIR / "stats.csv", index_col="id")
-    listed = pd.read_csv(INVENTORY_DIR / "tools.csv")
-    df = stats.join(
-        pd.read_csv(INVENTORY_DIR / "filtered.csv", index_col="id")[
-            ["name", "url", "source", "category"]
-        ]
-    )
-    df["description"] = listed.groupby("id")["description"].agg(first_text)
-    df = df.join(pd.read_csv(INVENTORY_DIR / "docs.csv", index_col="id"))
-    df = df.join(
-        pd.read_csv(USER_DIR / "package_downloads.csv", index_col="id").drop(
-            columns="html_url"
-        )
-    )
-    df["security"] = pd.read_csv(INVENTORY_DIR / "scores.csv", index_col="id")[
-        "aggregated_score"
-    ]
-    df["checked_package"] = pd.read_csv(
-        ROOT / "website" / "checked_packages.csv", index_col="id"
-    )["package"]
+    df = read("stats").join(read("filtered")[["name", "url", "source", "category"]])
+    packages = pd.read_csv(USER_DIR / "package_downloads.csv", index_col="id")
+    df = df.join(read("docs")).join(packages.drop(columns="html_url"))
+    df["description"] = read("tools").groupby("id")["description"].agg(first_text)
+    df["security"] = read("scores")["aggregated_score"]
+    checked = pd.read_csv(ROOT / "website" / "checked_packages.csv", index_col="id")
+    df["checked_package"] = checked["package"]
     df["name"] = df["name"].str.split(",").str[0].str.strip()
     # Notebooks have many lines, which hides that the project itself is written in Python.
     df["language"] = df["language"].replace({"Jupyter Notebook": "Python"})
     df["license"] = df["license"].str.strip().str.lower()
     # The source reports -1 or 0 when it has no information about maintainers.
-    df["active_maintainers_count"] = df["active_maintainers_count"].where(
-        df["active_maintainers_count"] > 0
-    )
+    maintainers = df["active_maintainers_count"]
+    df["active_maintainers_count"] = maintainers.where(maintainers > 0)
     df["pushed_at"] = df["pushed_at"].fillna(df["updated_at"])
     df["repo"] = df["url"].map(repo_key)
     df["slug"] = [slugify(i) for i in df.index]
-    if df["slug"].duplicated().any():
-        raise ValueError(
-            f"Two tools share a web address: {df['slug'][df['slug'].duplicated()].tolist()}"
-        )
+    if (twice := df["slug"].duplicated()).any():
+        raise ValueError(f"Two tools share an address: {df['slug'][twice].tolist()}")
     return df
 
 
 def split_list(value) -> list[str]:
     """Split a comma-separated cell; a missing cell gives an empty list."""
-    return (
-        []
-        if pd.isna(value)
-        else [i.strip() for i in str(value).split(",") if i.strip()]
-    )
+    return [] if pd.isna(value) else [i.strip() for i in value.split(",") if i.strip()]
 
 
 def web_address(value) -> str | None:
@@ -674,10 +558,8 @@ def describe_tool(tool: pd.Series, df: pd.DataFrame, end: pd.Timestamp) -> dict:
         "archived": str(tool["archived"]).lower() == "true",
         "tracked": not df.empty,
         "weeks": weekly_work(work, end),
-        "year": {k: int((year["kind"] == k).sum()) for k in [*WORK, "stars", "forks"]},
-        "before": {
-            k: int((before["kind"] == k).sum()) for k in [*WORK, "stars", "forks"]
-        },
+        "year": count_kinds(year),
+        "before": count_kinds(before),
         "people": int(work_year["username"].nunique()),
         "peopleBefore": int(before[before["kind"].isin(WORK)]["username"].nunique()),
         # Commits without a username belong to somebody else, or not: count them as others.
@@ -687,42 +569,32 @@ def describe_tool(tool: pd.Series, df: pd.DataFrame, end: pd.Timestamp) -> dict:
         "closeDays": close.median() if len(close) >= 5 else None,
         "installs": [clean(v) for v in installs] if installs.notna().any() else None,
     }
-    return {
-        k: [clean(i) for i in v] if isinstance(v, list) and k == "weeks" else clean(v)
-        for k, v in result.items()
-    }
+    return {key: clean(value) for key, value in result.items()}
 
 
 def check_values(scores: pd.DataFrame) -> pd.DataFrame:
-    """Convert check scores to numbers; `?` and -1 mean that a check could not be judged."""
-    values = scores.apply(pd.to_numeric, errors="coerce")
+    """Select the scores of the checks; `?` and -1 mean that a check could not be judged."""
+    checks = scores.drop(columns=["html_url", "aggregated_score"])
+    values = checks.apply(pd.to_numeric, errors="coerce")
     return values.where(values >= 0)
 
 
 def security_checks() -> dict[str, list]:
     """Return the score and the reason of each OpenSSF Scorecard check, by tool ID."""
-    scores = pd.read_csv(INVENTORY_DIR / "scores.csv", index_col="id")
-    reasons = pd.read_csv(INVENTORY_DIR / "reasons.csv", index_col="id")
-    checks = [c for c in scores.columns if c not in ["html_url", "aggregated_score"]]
-    values = check_values(scores[checks])
+    scores = read("scores")
+    values = check_values(scores)
+    reasons = read("reasons").reindex(scores.index)
     return {
         tool_id: [
             [
                 check,
                 clean(values.at[tool_id, check]),
-                clean(reasons.at[tool_id, f"Reason {check}"])
-                if tool_id in reasons.index
-                else None,
+                clean(reasons.at[tool_id, f"Reason {check}"]),
             ]
-            for check in checks
+            for check in values.columns
         ]
         for tool_id in scores.index
     }
-
-
-# ----------------------------------------------------------------------------
-# The whole ecosystem
-# ----------------------------------------------------------------------------
 
 
 def left_out(tools: pd.DataFrame) -> list[list]:
@@ -742,10 +614,8 @@ def left_out(tools: pd.DataFrame) -> list[list]:
         return re.sub(r"\.jl$|[^a-z0-9]", "", name.lower())
 
     listed = pd.read_csv(INVENTORY_DIR / "tools.csv").dropna(subset=["id"])
-    kept = set(pd.read_csv(INVENTORY_DIR / "filtered.csv")["id"])
-    by_hand = pd.read_csv(ROOT / "inventory" / "exclusions.csv", index_col="id")[
-        "reason"
-    ]
+    kept = read("filtered").index
+    by_hand = pd.read_csv(ROOT / "inventory" / "exclusions.csv", index_col="id")
     # The same test as in inventory/filter_tools.py.
     hosts = listed["url"].map(lambda url: urlparse(str(url)).netloc.lower())
     with_code = set(listed["id"][hosts.str.contains("git|bitbucket")])
@@ -763,8 +633,8 @@ def left_out(tools: pd.DataFrame) -> list[list]:
         note = None
         if tool_id in kept:
             reason = "noData"
-        elif tool_id in by_hand:
-            reason, note = "byHand", by_hand[tool_id]
+        elif tool_id in by_hand.index:
+            reason, note = "byHand", by_hand.at[tool_id, "reason"]
         else:
             reason = "same" if tool_id in with_code else "noCode"
         result.append([name, reason, note, now])
@@ -784,14 +654,10 @@ def describe_ecosystem(
 
     def total(back: int) -> dict:
         period = in_year(df, end, back)
-        counts = period["kind"].value_counts()
-        people = period[period["kind"].isin(WORK)]["username"].nunique()
-        return {k: int(counts.get(k, 0)) for k in [*WORK, "stars", "forks"]} | {
-            "people": int(people)
-        }
+        workers = period[period["kind"].isin(WORK)]["username"]
+        return count_kinds(period) | {"people": int(workers.nunique())}
 
-    scores = pd.read_csv(INVENTORY_DIR / "scores.csv", index_col="id")
-    checks = check_values(scores.drop(columns=["html_url", "aggregated_score"]))
+    checks = check_values(read("scores"))
     located = users.dropna(subset=["location"])
     return {
         "monthly": {"start": start, **monthly},
@@ -812,13 +678,7 @@ def describe_ecosystem(
             for check in checks.columns
         },
         "leftOut": left_out(tools),
-        "typical": {
-            "merge": spread(days_open(df, "pulls"), DAY_BINS),
-            "close": spread(days_open(df, "issues"), DAY_BINS),
-            "pullTalk": spread(talk_per_item(df, "pulls"), TALK_BINS),
-            "issueTalk": spread(talk_per_item(df, "issues"), TALK_BINS),
-            "reviewed": reviewed(df),
-        },
+        "typical": handling(df),
     }
 
 
@@ -853,8 +713,10 @@ def build() -> tuple[dict, list[dict]]:
             "related": related.get(tool["slug"], []),
         }
     months = sorted(c for c in tools.columns if re.fullmatch(r"\d{4}-\d{2}", str(c)))
+    # On any day some tool changes, so the latest change tells when the statistics were collected.
+    updated = tools[["pushed_at", "updated_at"]].stack().max()
     site = {
-        "updated": last_update(),
+        "updated": updated[:10],
         "end": end.date().isoformat(),
         "installMonths": months,
         "tools": summaries,

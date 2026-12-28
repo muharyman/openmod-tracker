@@ -4,15 +4,9 @@
 
 // All tools together: where the people live, how the work changes, and how the tools divide.
 
-import { $, $$, addMonths, calm, change, day, esc, many, month, num, opens, part, percent, round, sum, toolAt } from './ui.js';
-import { BY, ecosystem, FAMILIES, installMonths, LICENCE_GROUPS, site, TOOLS, WORK, world } from './data.js';
-import { MEASURES } from './score.js';
-import { bars, legend, choice, monthMarks, press, rows, watch } from './charts.js';
-import { CHECKS } from './checks.js';
-import { box } from './iso.js';
-import { jumpBar, jumps } from './jump.js';
-import { RATIO, worldMap } from './map.js';
-import { lists, TYPES } from './people.js';
+import { $, $$, addMonths, calm, change, day, esc, jumpBar, jumps, many, month, num, opens, part, percent, round, sum, toolAt } from './ui.js';
+import { BY, CHECKS, ecosystem, FAMILIES, installMonths, LICENCE_GROUPS, MEASURES, site, TOOLS, WORK, world } from './data.js';
+import { bars, box, choice, legend, lists, monthMarks, press, RATIO, rows, TYPES, watch, worldMap } from './charts.js';
 
 const { users } = ecosystem;
 

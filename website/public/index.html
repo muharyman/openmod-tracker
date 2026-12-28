@@ -16,14 +16,7 @@ SPDX-License-Identifier: MIT
   try { if (localStorage.getItem('mode') === 'dark') document.documentElement.dataset.mode = 'dark'; } catch {}
 </script>
 <link rel="preload" href="fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/charts.css">
-<link rel="stylesheet" href="css/home.css">
-<link rel="stylesheet" href="css/tools.css">
-<link rel="stylesheet" href="css/tool.css">
-<link rel="stylesheet" href="css/compare.css">
-<link rel="stylesheet" href="css/ecosystem.css">
-<link rel="stylesheet" href="css/method.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body data-page="home">
 <a class="skip" href="#main">Skip to content</a>
@@ -45,9 +38,20 @@ SPDX-License-Identifier: MIT
   <button type="button" class="mode" id="mode" aria-label="Dark theme" aria-pressed="false" title="Dark theme"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="moon" d="M13.6 9.7A5.9 5.9 0 1 1 6.3 2.4a4.7 4.7 0 0 0 7.3 7.3z"/><path class="sun" d="M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.2 3.2l.9.9M11.9 11.9l.9.9M3.2 12.8l.9-.9M11.9 4.1l.9-.9"/></svg></button>
 </header>
 <main id="main" tabindex="-1"><p class="wait">Loading the tools…</p></main>
-<footer class="site red"></footer>
+<footer class="site red" hidden><a href="https://openenergytransition.org/"><img src="assets/oet.svg" alt="Open Energy Transition" width="146" height="44"></a>
+<div>
+  <p>Built by Open Energy Transition with support by <a href="https://www.breakthroughenergy.org/">Breakthrough Energy GRIDS</a>. The <a href="https://github.com/open-energy-transition/openmod-tracker">source code is on GitHub</a>.</p>
+  <p>© Open Energy Transition gGmbH. The content is licensed under <a href="https://creativecommons.org/licenses/by/4.0/deed.en">CC BY 4.0</a>, the source code under the <a href="https://opensource.org/license/mit">MIT licence</a>.</p>
+  <p>This website is for information only and is not professional advice. It is not affiliated with, or endorsed by, the <a href="https://openmod-initiative.org/">Open Energy Modelling Initiative</a>.</p>
+</div></footer>
 <div id="tray" role="region" aria-label="Tools to compare" hidden></div>
 <div id="tip" role="tooltip" hidden></div>
-<script type="module" src="js/app.js"></script>
+<script type="module">
+  // Loaded this way, a failed download ends in a message and not in an empty page.
+  import('./js/app.js').then(({ start }) => start()).catch((error) => {
+    console.error(error);
+    document.getElementById('main').innerHTML = '<div class="wait"><h2>The data did not load</h2><p>Check your connection, then <a href="">load the page again</a>. If it keeps happening, <a href="https://github.com/open-energy-transition/openmod-tracker/issues/new">tell us on GitHub</a>.</p></div>';
+  });
+</script>
 </body>
 </html>
