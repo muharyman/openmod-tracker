@@ -200,15 +200,12 @@ export const checkUrl = (check) => `https://github.com/ossf/scorecard/blob/main/
 // The six things people want to know about a tool, each with a verdict that follows from its numbers.
 // The profile and the comparison share them, so they never disagree.
 
-const file = (url) => decodeURIComponent(url.replace(/\/$/, '').split('/').at(-1));
+const LINES = { PyPI: (name) => `pip install ${name}`, conda: (name) => `conda install -c conda-forge ${name}`, JuliaHub: (name) => `using Pkg; Pkg.add("${name}")` };
+const otherIndex = (url) => ({ 'crates.io': 'crates.io', 'pkg.go.dev': 'Go packages' })[new URL(url).host] ?? 'Maven Central';
 
-/** The commands that install a tool, one per package index. `pip` is the name on PyPI, if somebody checked that it belongs to the tool. */
-export const commands = ({ packages: { PyPI, conda, JuliaHub, Other }, pip }) => [
-  PyPI && { name: 'PyPI', url: PyPI, line: pip && `pip install ${pip}` },
-  conda && { name: 'conda-forge', url: conda, line: `conda install -c conda-forge ${file(conda)}` },
-  JuliaHub && { name: 'JuliaHub', url: JuliaHub, line: `using Pkg; Pkg.add("${file(JuliaHub)}")` },
-  Other && { name: { 'crates.io': 'crates.io', 'pkg.go.dev': 'Go packages' }[new URL(Other).host] ?? 'Maven Central', url: Other },
-].filter(Boolean);
+/** The package indexes that have a tool. There is a command only if somebody checked that the package belongs to the tool. */
+export const commands = ({ packages, install }) => Object.entries(packages).map(([index, url]) => (
+  { name: index === 'conda' ? 'conda-forge' : index === 'Other' ? otherIndex(url) : index, url, line: install[index] && LINES[index]?.(install[index]) }));
 
 /** "0.8 days" in words that people use. */
 export const days = (v) => (v < 1 / 24 ? 'less than an hour' : v < 1 ? many(Math.round(v * 24), 'hour') : v < 60 ? many(round(v, v < 10 ? 1 : 0), 'day').replace(/^\S+/, round(v, v < 10 ? 1 : 0)) : many(Math.round(v / 30.4), 'month'));

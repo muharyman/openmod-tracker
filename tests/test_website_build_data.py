@@ -85,20 +85,15 @@ class TestText:
         """Only addresses of web pages may become links."""
         assert build_data.web_address(value) == expected
 
-    @pytest.mark.parametrize(
-        ("address", "checked", "expected"),
-        [
-            ("https://pypi.org/project/pypsa/", "pypsa", "pypsa"),
-            ("https://pypi.org/project/pypsa-for-free", "pypsa", None),
-            ("https://example.org/project/pypsa", "pypsa", None),
-            ("https://pypi.org/project/pypsa", np.nan, None),
-            (np.nan, "pypsa", None),
-        ],
-    )
-    def test_install_name(self, address, checked, expected):
+    def test_install_names(self):
         """Nobody is told to install a package that nobody checked."""
-        tool = pd.Series({"pypi_package_url": address, "checked_package": checked})
-        assert build_data.install_name(tool) == expected
+        packages = {
+            "PyPI": "https://pypi.org/project/pypsa/",
+            "conda": "https://anaconda.org/somebody/pypsa",
+        }
+        checked = {"https://pypi.org/project/pypsa", "https://pypi.org/project/linopy"}
+        assert build_data.install_names(packages, checked) == {"PyPI": "pypsa"}
+        assert build_data.install_names(packages, set()) == {}
 
     @pytest.mark.parametrize(
         ("name", "expected"),
@@ -406,11 +401,19 @@ class TestFiles:
             )
 
     def test_most_packages_are_checked(self, tools):
-        """Most tools on PyPI come with a command, and it installs the package that we link to."""
-        on_pypi = [tool for tool in tools.values() if "PyPI" in tool["packages"]]
-        checked = [tool for tool in tools.values() if tool["pip"]]
-        assert len(checked) > 0.7 * len(on_pypi)
-        assert all(tool["pip"] in tool["packages"]["PyPI"] for tool in checked)
+        """Most packages come with a command, and it installs the package that we link to."""
+        pages = {
+            "PyPI": "https://pypi.org/project/",
+            "conda": "https://anaconda.org/conda-forge/",
+            "JuliaHub": "https://juliahub.com/ui/Packages/General/",
+        }
+        found = [(t, i) for t in tools.values() for i in pages if i in t["packages"]]
+        checked = [(t, i) for t, i in found if i in t["install"]]
+        assert len(checked) > 0.8 * len(found)
+        for tool, index in checked:
+            name = tool["install"][index]
+            assert re.fullmatch(r"[\w.-]+", name)
+            assert tool["packages"][index].rstrip("/") == pages[index] + name
 
     def test_the_year_adds_up(self, built, tools):
         """The tools together did as much as the ecosystem."""

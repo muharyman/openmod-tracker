@@ -447,8 +447,8 @@ def load_tools() -> pd.DataFrame:
     df = df.join(read("docs")).join(packages.drop(columns="html_url"))
     df["description"] = read("tools").groupby("id")["description"].agg(first_text)
     df["security"] = read("scores")["aggregated_score"]
-    checked = pd.read_csv(ROOT / "website" / "checked_packages.csv", index_col="id")
-    df["checked_package"] = checked["package"]
+    checked = pd.read_csv(ROOT / "website" / "checked_packages.csv")
+    df["checked"] = [set(checked["package"][checked["id"] == i]) for i in df.index]
     df["name"] = df["name"].str.split(",").str[0].str.strip()
     # Notebooks have many lines, which hides that the project itself is written in Python.
     df["language"] = df["language"].replace({"Jupyter Notebook": "Python"})
@@ -477,17 +477,15 @@ def web_address(value) -> str | None:
     return value if re.match(r"https?://", value) else None
 
 
-def install_name(tool: pd.Series) -> str | None:
-    """Return the name with which `pip` installs a tool, or None if nobody checked that name.
+def install_names(packages: dict[str, str], checked: set[str]) -> dict[str, str]:
+    """Return the name with which people install a tool, by package index.
 
-    Anybody can put a package on PyPI and claim that it comes from the repository of a tool.
-    The website tells people to install a package only if the repository itself has a Python package
-    with that name. Somebody looked that up for the tools in `checked_packages.csv`.
+    Anybody can make a package and claim that it comes from the repository of a tool. The website
+    tells people to install only the packages in `checked_packages.csv`. Somebody followed those
+    back to the repository.
     """
-    name = tool["checked_package"]
-    address = (web_address(tool["pypi_package_url"]) or "").rstrip("/")
-    known = isinstance(name, str) and address == f"https://pypi.org/project/{name}"
-    return name if known else None
+    addresses = {index: address.rstrip("/") for index, address in packages.items()}
+    return {i: a.rsplit("/", 1)[1] for i, a in addresses.items() if a in checked}
 
 
 def documentation(tool: pd.Series) -> tuple[str | None, str | None]:
@@ -517,6 +515,13 @@ def describe_tool(tool: pd.Series, df: pd.DataFrame, end: pd.Timestamp) -> dict:
     merge, close = days_open(df, "pulls"), days_open(df, "issues")
     months = [c for c in tool.index if re.fullmatch(r"\d{4}-\d{2}", str(c))]
     installs = tool[sorted(months)].astype(float)
+    addresses = {
+        "PyPI": tool["pypi_package_url"],
+        "conda": tool["anaconda_package_url"],
+        "JuliaHub": tool["juliahub_package_url"],
+        "Other": tool["other_source"],
+    }
+    packages = {k: a for k, v in addresses.items() if (a := web_address(v))}
     result = {
         "slug": tool["slug"],
         "name": tool["name"],
@@ -533,17 +538,8 @@ def describe_tool(tool: pd.Series, df: pd.DataFrame, end: pd.Timestamp) -> dict:
         "docs": docs,
         "docsKind": docs_kind,
         "home": web_address(tool["homepage"]),
-        "packages": {
-            key: address
-            for key, column in {
-                "PyPI": "pypi_package_url",
-                "conda": "anaconda_package_url",
-                "JuliaHub": "juliahub_package_url",
-                "Other": "other_source",
-            }.items()
-            if (address := web_address(tool[column]))
-        },
-        "pip": install_name(tool),
+        "packages": packages,
+        "install": install_names(packages, tool["checked"]),
         "stars": tool["stargazers_count"],
         "forks": tool["forks_count"],
         "contributors": tool["commit_stats.total_committers"],
