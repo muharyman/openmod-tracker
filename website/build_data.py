@@ -31,7 +31,7 @@ import click
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 INVENTORY_DIR = ROOT / "inventory" / "output"
 USER_DIR = ROOT / "user_analysis" / "output"
 
@@ -729,7 +729,7 @@ def build() -> tuple[dict, list[dict]]:
 @click.option(
     "--out-dir",
     type=click.Path(path_type=Path, file_okay=False),
-    default=Path(__file__).parent / "public" / "data",
+    default=ROOT / "website" / "public" / "data",
     help="Folder in which to store the JSON files.",
 )
 def cli(out_dir: Path):
