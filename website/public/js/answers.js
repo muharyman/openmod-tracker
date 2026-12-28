@@ -11,9 +11,9 @@ import { beats } from './score.js';
 
 const file = (url) => decodeURIComponent(url.replace(/\/$/, '').split('/').at(-1));
 
-/** The commands that install a tool, one per package index. */
-export const commands = ({ packages: { PyPI, conda, JuliaHub, Other } }) => [
-  PyPI && { name: 'PyPI', url: PyPI, line: `pip install ${file(PyPI)}` },
+/** The commands that install a tool, one per package index. `pip` is the name on PyPI, if somebody checked that it belongs to the tool. */
+export const commands = ({ packages: { PyPI, conda, JuliaHub, Other }, pip }) => [
+  PyPI && { name: 'PyPI', url: PyPI, line: pip && `pip install ${pip}` },
   conda && { name: 'conda-forge', url: conda, line: `conda install -c conda-forge ${file(conda)}` },
   JuliaHub && { name: 'JuliaHub', url: JuliaHub, line: `using Pkg; Pkg.add("${file(JuliaHub)}")` },
   Other && { name: { 'crates.io': 'crates.io', 'pkg.go.dev': 'Go packages' }[new URL(Other).host] ?? 'Maven Central', url: Other },

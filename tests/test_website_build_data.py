@@ -89,6 +89,21 @@ class TestText:
         assert build_data.web_address(value) == expected
 
     @pytest.mark.parametrize(
+        ("address", "checked", "expected"),
+        [
+            ("https://pypi.org/project/pypsa/", "pypsa", "pypsa"),
+            ("https://pypi.org/project/pypsa-for-free", "pypsa", None),
+            ("https://example.org/project/pypsa", "pypsa", None),
+            ("https://pypi.org/project/pypsa", np.nan, None),
+            (np.nan, "pypsa", None),
+        ],
+    )
+    def test_install_name(self, address, checked, expected):
+        """Nobody is told to install a package that nobody checked."""
+        tool = pd.Series({"pypi_package_url": address, "checked_package": checked})
+        assert build_data.install_name(tool) == expected
+
+    @pytest.mark.parametrize(
         ("name", "expected"),
         [
             ("kth royal institute of technology", "KTH Royal Institute of Technology"),
@@ -434,6 +449,13 @@ class TestFiles:
             assert all(
                 x is None or x.startswith(("https://", "http://")) for x in links
             )
+
+    def test_most_packages_are_checked(self, tools):
+        """Most tools on PyPI come with a command, and it installs the package that we link to."""
+        on_pypi = [tool for tool in tools.values() if "PyPI" in tool["packages"]]
+        checked = [tool for tool in tools.values() if tool["pip"]]
+        assert len(checked) > 0.7 * len(on_pypi)
+        assert all(tool["pip"] in tool["packages"]["PyPI"] for tool in checked)
 
     def test_the_year_adds_up(self, built, tools):
         """The tools together did as much as the ecosystem."""

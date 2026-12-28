@@ -126,7 +126,7 @@ const FACTS = [
   ['Licence', 'As the platform recognises it from the licence file.', 'We put it in one of four groups.', (t) => t.licence],
   ['Language', 'The one with the most source code.', 'Notebooks count as Python. The language that you write your model in can be another one.', (t) => t.language],
   ['Documentation', 'We look on Read the Docs, on project pages and in wikis.', 'We may miss other places.', (t) => t.docs],
-  ['Installs per month', `From the package indexes, since ${month(installMonths[0])}.`, '', (t) => t.installs],
+  ['Installs per month', `From the package indexes, since ${month(installMonths[0])}.`, 'You see a pip command only if the code of the tool itself has a package with that name.', (t) => t.installs],
   ['Task', `${Object.keys(TASKS).length} kinds of study.`, 'Taken from G-PST and set by hand for some tools.', (t) => t.tasks.length],
   ['Team', 'The fewest people who together wrote half of the commits of the past year.', 'Others call it the bus factor.', (t) => t.carriers],
 ];

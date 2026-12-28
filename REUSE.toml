@@ -40,7 +40,10 @@ SPDX-FileCopyrightText = "openmod-tracker contributors"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "website/public/data/**"
+path = [
+    "website/checked_packages.csv",
+    "website/public/data/**"
+]
 SPDX-FileCopyrightText = "openmod-tracker contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 

@@ -555,6 +555,9 @@ def load_tools() -> pd.DataFrame:
     df["security"] = pd.read_csv(INVENTORY_DIR / "scores.csv", index_col="id")[
         "aggregated_score"
     ]
+    df["checked_package"] = pd.read_csv(
+        ROOT / "website" / "checked_packages.csv", index_col="id"
+    )["package"]
     df["name"] = df["name"].str.split(",").str[0].str.strip()
     # Notebooks have many lines, which hides that the project itself is written in Python.
     df["language"] = df["language"].replace({"Jupyter Notebook": "Python"})
@@ -588,6 +591,19 @@ def web_address(value) -> str | None:
     if re.match(r"[\w-]+(\.[\w-]+)+(/|$)", value):
         return f"https://{value}"
     return value if re.match(r"https?://", value) else None
+
+
+def install_name(tool: pd.Series) -> str | None:
+    """Return the name with which `pip` installs a tool, or None if nobody checked that name.
+
+    Anybody can put a package on PyPI and claim that it comes from the repository of a tool.
+    The website tells people to install a package only if the repository itself has a Python package
+    with that name. Somebody looked that up for the tools in `checked_packages.csv`.
+    """
+    name = tool["checked_package"]
+    address = (web_address(tool["pypi_package_url"]) or "").rstrip("/")
+    known = isinstance(name, str) and address == f"https://pypi.org/project/{name}"
+    return name if known else None
 
 
 def documentation(tool: pd.Series) -> tuple[str | None, str | None]:
@@ -643,6 +659,7 @@ def describe_tool(tool: pd.Series, df: pd.DataFrame, end: pd.Timestamp) -> dict:
             }.items()
             if (address := web_address(tool[column]))
         },
+        "pip": install_name(tool),
         "stars": tool["stargazers_count"],
         "forks": tool["forks_count"],
         "contributors": tool["commit_stats.total_committers"],
