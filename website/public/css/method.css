@@ -1,0 +1,95 @@
+/* SPDX-FileCopyrightText: openmod-tracker contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#s-city { border-top: 0; }
+#s-city > header { padding-top: var(--pad); }
+
+/* The drawings that explain a tower. They stand on one line, and only what a drawing is about has a colour. */
+.drawings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
+.drawings figure { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+.drawings figure > div { display: grid; align-items: end; border-bottom: 1px solid var(--rim); }
+.drawings svg { overflow: visible; }
+.drawings figcaption { padding: 10px var(--pad) 0 0; color: var(--soft); }
+.drawings figure:last-child figcaption { padding-right: 0; }
+.drawings h3 { color: var(--ink); margin-bottom: 2px; }
+.drawings .legend { display: grid; gap: 1px; color: var(--ink); }
+.drawings text { font-size: 11.5px; fill: var(--soft); }
+.drawings .b { font-weight: 600; fill: var(--ink); }
+.drawings .scale { stroke: var(--line); }
+.drawings .size { fill: none; stroke: var(--m-1); stroke-width: 3; }
+.drawings .point { fill: none; stroke: var(--soft); }
+.drawings .dot { fill: var(--ink); stroke: var(--page); stroke-width: 1.2; }
+.drawings .crane { stroke: var(--m-1); color: var(--m-1); }
+.bare path { stroke: var(--soft); stroke-linejoin: round; }
+.bare :is(.l, .r) { fill: var(--page); }
+.bare .s { fill: var(--stone-2); }
+
+/* One square per name */
+.ledger { margin-top: -10px; }
+.ledger li { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1.8fr); gap: 8px var(--pad); padding-block: 10px 12px; border-bottom: 1px solid var(--line); }
+.ledger .fig { font-size: var(--t4); line-height: 1.2; }
+.ledger p { color: var(--soft); max-width: 48ch; }
+.plots { display: flex; flex-wrap: wrap; align-content: start; gap: 3px; padding-top: 4px; }
+.plots > * { width: 11px; height: 11px; background: var(--stone-3); }
+.plots a { background: var(--m-1); }
+.plots > :hover { background: var(--m-2); }
+.noData .plots i { background: none; border: 1px dashed var(--soft); }
+.book .numbers { margin-top: 12px; }
+.book .numbers :is(th, td) { text-align: left; white-space: normal; }
+.then { margin-top: var(--pad); }
+
+/* Tables */
+.plain { width: 100%; border-collapse: collapse; }
+.plain :is(th, td) { padding: 7px var(--pad) 8px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.plain :is(th, td):last-child { padding-right: 0; }
+.plain tbody:last-child tr:last-child > *, .ledger li:last-child { border-bottom: 0; }
+.plain thead th { padding-top: 0; font-size: var(--t1); font-weight: 500; color: var(--soft); }
+.plain tbody th { width: 160px; font-weight: 600; }
+.then + .plain { margin-top: 8px; }
+.plain small { display: block; font-size: var(--t1); font-weight: 400; line-height: 1.45; color: var(--soft); }
+.halves tbody th { width: 38%; }
+.barred :is(th, td):last-child { width: 200px; }
+.meter { display: grid; grid-template-columns: minmax(0, 1fr) 3.4em; gap: 12px; align-items: center; }
+.meter b { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.rights tbody th { width: 24%; }
+.rights td b { font-weight: 500; }
+.rights td:last-child { width: 32%; }
+
+.steps { counter-reset: step; display: grid; align-content: start; gap: 14px; }
+.steps li { counter-increment: step; position: relative; padding-left: 22px; }
+.steps li::before { content: counter(step); position: absolute; left: 0; font-weight: 600; line-height: 1.4; color: var(--link); }
+.steps p { color: var(--soft); }
+.sums caption { text-align: left; font-weight: 600; font-size: var(--t3); line-height: 1.4; padding-bottom: 10px; }
+.sums :is(th, td) { padding: 5px 0 5px 16px; text-align: right; font-variant-numeric: tabular-nums; }
+.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: left; }
+.sums tfoot th { font-weight: 400; }
+.sums .end > * { border: 0; vertical-align: baseline; padding-top: 8px; }
+.sums .end th { font-weight: 600; }
+.sums .fig { font-size: var(--t4); }
+
+.pair-up { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px calc(2 * var(--pad)); }
+.then + .pair-up { margin-top: 8px; }
+.helps ul { display: grid; gap: 5px; margin-top: 6px; }
+.helps a { overflow-wrap: anywhere; }
+.plans { margin-top: 20px; max-width: 78ch; color: var(--soft); }
+
+@media (max-width: 860px) {
+  .drawings { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
+}
+@media (max-width: 760px) {
+  .ledger li { grid-template-columns: 36px minmax(0, 1fr); gap: 8px 12px; }
+  .plots { grid-column: 1 / -1; }
+  .pair-up { grid-template-columns: minmax(0, 1fr); }
+  /* A row becomes a block. The head goes, so cells that need their name carry it. */
+  .plain:not(.sums), .plain:not(.sums) :is(tbody, tr, th, td) { display: block; width: auto; }
+  .plain:not(.sums) thead { display: none; }
+  .plain:not(.sums) tr { padding-block: 10px; }
+  .plain:not(.sums) tr + tr { border-top: 1px solid var(--line); }
+  .plain:not(.sums) :is(th, td) { padding: 0; border: 0; }
+  .plain:not(.sums) td { margin-top: 3px; }
+  .plain.rights td { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 14px; }
+  .rights td::before { content: attr(data-name); color: var(--soft); }
+}
+@media (max-width: 460px) { .drawings { grid-template-columns: minmax(0, 1fr); } }

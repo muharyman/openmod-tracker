@@ -22,6 +22,8 @@ repos:
           "--skip=user_analysis/config/*.yaml",
           "--skip=inventory/*.yaml",
           "--skip=*.csv",
+          "--skip=website/public/data/*.json",
+          "--skip=website/public/assets/world.json",
           "--ignore-words-list=doubleClick"
         ]
 

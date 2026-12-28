@@ -1,0 +1,97 @@
+/* SPDX-FileCopyrightText: openmod-tracker contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Charts and controls that more than one page uses. */
+
+.two-up, .three-up { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pad) calc(2 * var(--pad)); }
+.three-up { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.note { margin-top: 10px; font-size: var(--t2); color: var(--soft); max-width: 90ch; }
+
+/* A choice between a few views: cells side by side */
+.seg { display: inline-flex; flex-wrap: wrap; padding: 0 0 1px 1px; }
+.seg button { margin: 0 0 -1px -1px; border: 1px solid var(--rim); background: var(--page); min-height: 28px; padding: 0 11px; font-size: var(--t2); font-weight: 500; white-space: nowrap; }
+.seg button:hover { color: var(--link); }
+.seg button[aria-pressed="true"] { position: relative; background: var(--red); border-color: var(--red); color: #fff; }
+.seg button:focus-visible { position: relative; z-index: 1; }
+.picks { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 20px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--t2); }
+.legend li { display: flex; align-items: center; gap: 7px; }
+.legend i { flex: none; width: 10px; height: 10px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent); } /* The edge shows one that has the colour of the page. */
+
+/* Bars over time */
+.bars svg, .strip svg, .world, #dots { touch-action: pan-y pinch-zoom; } /* A finger can move along a chart without scrolling the page. */
+.bars svg { width: 100%; max-width: none; border-bottom: 1px solid var(--rim); }
+.bars .fill { fill: var(--c); }
+.bars .part { opacity: .45; }
+.bars .hover { fill: var(--ink); opacity: .12; }
+.bars .when { position: relative; height: 17px; margin-top: 4px; font-size: var(--t1); color: var(--soft); }
+.bars .when span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.bars .when .start { transform: none; left: 0 !important; }
+.bars .when .end { transform: none; left: auto !important; right: 0; }
+
+/* Horizontal bars. The names get the room that they need, and the bars the rest. */
+.hbars { display: grid; grid-template-columns: fit-content(62%) minmax(48px, 1fr) auto; gap: 5px 14px; }
+.hbars li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.hbars.wide { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; }
+.hbars.wide li > span:first-child { grid-column: 1 / -1; margin-bottom: 1px; }
+.hbars li > span:first-child { overflow-wrap: anywhere; line-height: 1.4; }
+.hbars b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+.run { display: flex; gap: 1px; height: 9px; }
+.run i { display: block; height: 100%; background: var(--m-1); min-width: 1px; }
+.hbars li[data-tip]:hover .run { filter: brightness(1.12); }
+
+/* This tool next to all tools */
+.spread { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 10px; }
+.pair { display: flex; align-items: flex-end; gap: 1px; height: 80px; border-bottom: 1px solid var(--rim); }
+.pair i { flex: 1; min-height: 1px; }
+.pair .mine { background: var(--m-1); }
+.pair .all { background: var(--stone-3); }
+.spread small { display: block; text-align: center; margin-top: 4px; font-size: var(--t1); line-height: 1.3; color: var(--soft); }
+.spread > div:hover .pair { background: var(--stone); }
+
+/* All tools on one line, one thin tick each */
+.strip { position: relative; padding-top: 20px; }
+.strip svg { width: 100%; height: 16px; max-width: none; overflow: visible; }
+.strip path { stroke: var(--tick); stroke-width: 1; fill: none; }
+.strip > b { position: absolute; top: 16px; width: 5px; height: 24px; margin-left: -4px; box-sizing: content-box; border: 1.5px solid var(--page); background: var(--c); pointer-events: none; }
+.strip > b span { position: absolute; bottom: calc(100% + 1px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-weight: 600; font-size: var(--t1); line-height: 15px; }
+.strip > b.start span { left: 0; transform: none; }
+.strip > b.end span { left: auto; right: 0; transform: none; }
+.strip p { display: flex; justify-content: space-between; gap: 16px; font-size: var(--t1); line-height: 1.4; color: var(--soft); margin-top: 6px; }
+
+/* A score from 0 to 10 */
+.ten { position: relative; display: block; height: 7px; background: var(--stone-2); }
+.ten i { display: block; height: 100%; background: var(--m-1); }
+.ten u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
+
+/* The world. The tower next to the pointer gets an edge and a ring around its foot, and all others step back. */
+.world { width: 100%; overflow: visible; }
+.world .land { fill: var(--land, var(--stone-2)); }
+.world text { font-size: var(--size); font-weight: 600; fill: var(--on-map, var(--ink)); paint-order: stroke; stroke: var(--under-map, var(--page)); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.world tspan { font-weight: 400; }
+.world [data-country] { transition: opacity .12s; }
+.world.points [data-country]:not(.near) { opacity: .3; }
+.world.points text.near { opacity: 0; } /* The tooltip says the same. */
+.world .near :is(.l, .s, .r) { stroke: var(--on-map, var(--m-1)); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.world .ring { fill: none; stroke: var(--on-map, var(--m-1)); stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+/* A long table in a frame that scrolls */
+.scroll { overflow: auto; border: 1px solid var(--line); scrollbar-width: thin; }
+.scroll table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: var(--t2); }
+.scroll :is(th, td) { padding: 6px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.scroll tr:last-child :is(th, td) { border-bottom: 0; }
+.scroll th { font-weight: 600; }
+.scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--stone); }
+.numbers { margin-top: 18px; font-size: var(--t2); }
+.numbers summary { display: inline-block; color: var(--link); text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+.numbers .scroll { max-height: 400px; margin-top: 10px; }
+.numbers th:first-child { text-align: left; }
+
+@media (max-width: 1160px) { .three-up { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .two-up, .three-up { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse) {
+  .seg button { min-height: 40px; }
+  .numbers summary { padding-block: 10px; }
+}
