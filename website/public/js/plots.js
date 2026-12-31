@@ -154,7 +154,7 @@ const median = (values) => { const v = [...values].sort((a, b) => a - b), n = v.
  *
  * Returns `mark(slug)`, which points a tool out, and the numbers that the page writes next to the chart.
  */
-export const points = (host, tools, x, y, { colour, tip, heard = () => {}, names = 14, mine = null, titles = true } = {}) => {
+export const points = (host, tools, x, y, { colour, tip, names = 14, mine = null, titles = true } = {}) => {
   const W = host.clientWidth, H = host.clientHeight, all = tools.map((t) => ({ t, x: x.value(t), y: y.value(t) })), some = all.filter((p) => p.x != null && p.y != null);
   if (!W || !H) return { mark: () => null, some, all, best: [] };
   const scale = (m, key) => {
@@ -210,9 +210,9 @@ export const points = (host, tools, x, y, { colour, tip, heard = () => {}, names
   explain(svg, (e) => {
     const b = svg.getBoundingClientRect(), a = e.clientX - b.x, c = e.clientY - b.y;
     const hit = some.reduce((m, p) => { const d = Math.hypot(X(p.x) - a, Y(p.y) - c); return d < m.d ? { d, p } : m; }, { d: 26, p: null }).p;
-    if (hit !== near) { near = hit; mark(near?.t.slug); svg.style.cursor = near ? 'pointer' : ''; heard(near?.t.slug ?? null); }
+    if (hit !== near) { near = hit; mark(near?.t.slug); svg.style.cursor = near ? 'pointer' : ''; }
     return near && tip(near.t);
-  }, () => { near = null; mark(null); heard(null); });
+  }, () => { near = null; mark(null); });
   opens(svg, () => near?.t.slug);
   return { mark, some, all, best };
 };

@@ -10,8 +10,6 @@ import { forget } from './charts.js';
 import { combobox, startTray } from './pick.js';
 import { bar } from './review.js';
 import * as charts from './home-charts.js';
-import * as plot from './home-plot.js';
-import * as table from './home-table.js';
 import * as overview from './home-overview.js';
 import * as corner from './corner.js';
 import * as features from './features.js';
@@ -20,7 +18,7 @@ import * as compare from './compare.js';
 import * as ecosystem from './ecosystem.js';
 import * as method from './method.js';
 
-const home = { a: charts, b: plot, c: table, d: overview }[document.documentElement.dataset.design]; // For the review only.
+const home = { a: charts, d: overview }[document.documentElement.dataset.design]; // For the review only.
 const PAGES = { __proto__: null, home, corner, features, tool, compare, ecosystem, method };
 const main = $('#main');
 let places = {}; // How far each entry of the browser history was scrolled, for the way back.

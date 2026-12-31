@@ -8,7 +8,6 @@
 import { change, many, month, monthShort, num, round, sum, versus } from './ui.js';
 import { ecosystem, installMonths, site, TOOLS } from './data.js';
 import { bars } from './charts.js';
-import { barred } from './plots.js';
 
 const { years } = ecosystem, LAST = +site.end.slice(0, 4), FULL = LAST - 1; // The last year that is over.
 /** "26 September", the day up to which we know the work of this year. */
@@ -57,9 +56,9 @@ export const yearly = (key, { from = years.start, tall = null, named = true } = 
 /** A chart in a card, with its name, what it counts, and what the numbers say. */
 export const yearCard = (key, options) => `<section class="cell year" aria-label="${YEARLY[key].name} per year"><h3>${YEARLY[key].name}</h3><p class="def">${YEARLY[key].says}</p>${yearly(key, options)}<p class="note">${note(key)}</p></section>`;
 
-// ------------------------------------------------------------------ The same numbers as a table, the newest year first
+// ------------------------------------------------------------------ The same numbers as a table
 
-/** The years of a series: { year, v, part, against }. `part` says which months an incomplete year covers. */
+/** The years of a series, the newest first: { year, v, part, against }. `part` says which months an incomplete year covers. */
 export const byYear = (key) => {
   const own = key === 'installs', start = own ? installs.start : years.start, values = own ? installs.values : years[key];
   return values.map((v, i) => {
@@ -70,37 +69,8 @@ export const byYear = (key) => {
     return { year, v, part, short, same: last ? same : null, against: known ? change(v, last ? same : before) : '' };
   }).reverse();
 };
-const COLUMNS = ['installs', 'contributors', 'beginners', 'commits', 'pulls', 'issues', 'stars', 'active'];
-export const YEAR_COLUMNS = COLUMNS.length;
-const TABLE = Object.fromEntries(COLUMNS.map((k) => { const all = byYear(k); return [k, { most: Math.max(...all.map(({ v }) => v)), of: Object.fromEntries(all.map((r) => [r.year, r])) }]; }));
-const newest = Array.from({ length: LAST - years.start + 1 }, (_, i) => LAST - i);
 
-/** All years as small columns, for the head of the table. A year has the same place for every number. */
-const trend = (k) => { const { most, of } = TABLE[k], tall = (v) => round(Math.max(1.5, (v / most) * 24)); return `<svg viewBox="0 0 ${newest.length * 10} 24" preserveAspectRatio="none" aria-hidden="true">${newest.filter((y) => of[y]).map((y) => `<rect x="${(y - years.start) * 10 + 1}" width="8" y="${round(24 - tall(of[y].v))}" height="${tall(of[y].v)}" class="${of[y].part ? 'partial' : ''}"/>`).join('')}</svg>`; };
-
-/**
- * Every year with all numbers, each with its bar. The current year stands next to the same months of the year before.
- * A column is `unit` pixels wide, and `gap` of them part it from the next one. Installs have no bar, because we know each
- * of their years for other months, which stand beside the number.
- */
-export const yearTable = (unit, gap) => {
-  const cell = (k, v, part, tip, short) => {
-    const p = (v / TABLE[k].most) * 100, words = num(v);
-    return k === 'installs' ? `<td class="n" data-tip="${tip}">${words}${short ? ` <small>${short}</small>` : ''}</td>` : `<td class="n ${part ? 'partial' : ''} ${barred(p, words, unit - gap)}" style="--p:${p.toFixed(1)}%" data-tip="${tip}">${words}</td>`;
-  };
-  const none = '<td class="n"><span class="none">no data</span></td>';
-  const line = (year) => `<tr><th scope="row">${year}${year === LAST ? ` <small>to ${DAY}</small>` : ''}</th>${COLUMNS.map((k) => { const r = TABLE[k].of[year]; return r ? cell(k, r.v, r.part, `${YEARLY[k].name} in ${year}${r.part ? `, ${r.part}` : ''}: ${num(r.v)}`, r.short) : none; }).join('')}</tr>`;
-  const same = `<tr class="same"><th scope="row">${LAST - 1} <small>to ${DAY}</small></th>${COLUMNS.map((k) => { const r = TABLE[k].of[LAST]; return r?.same == null ? none : cell(k, r.same, true, `${YEARLY[k].name} in the same months of ${LAST - 1}: ${num(r.same)}`, r.short); }).join('')}</tr>`;
-  return `<table class="by-year" style="--row:30px;--unit:${unit}px"><thead><tr><th scope="col" class="corner"><b>Year</b><small>all tools together</small></th>${COLUMNS.map((k) => `<th scope="col"><b>${YEARLY[k].name}</b><small>${YEARLY[k].unit}</small><span class="gap">${trend(k)}</span><span class="scale" aria-hidden="true"><i>${years.start}</i><i>${LAST}</i></span></th>`).join('')}</tr></thead><tbody>${newest.map((y) => line(y) + (y === LAST ? same : '')).join('')}</tbody></table>`;
-};
-export const yearCsv = () => [['Year', ...COLUMNS.map((k) => YEARLY[k].name)], ...newest.map((y) => [y === LAST ? `${y} to ${TODAY}` : y, ...COLUMNS.map((k) => TABLE[k].of[y]?.v ?? '')])].map((line) => line.join(',')).join('\n');
-/** One series with the change of each year, for the table beside its chart. */
-export const yearRows = (key, room) => {
-  const all = byYear(key), most = Math.max(...all.map(({ v }) => v));
-  return `<thead><tr><th scope="col">Year</th><th scope="col"><b>${YEARLY[key].name}</b><small>${YEARLY[key].unit}</small></th><th scope="col"><b>Change</b><small>year on year</small></th></tr></thead><tbody>${all.map(({ year, v, part, against }) => { const p = (v / most) * 100; return `<tr><th scope="row">${year}${part ? ` <small>${part}</small>` : ''}</th><td class="n on ${part ? 'partial' : ''} ${barred(p, num(v), room)}" style="--p:${p.toFixed(1)}%">${num(v)}</td><td>${against || '<span class="none">no data</span>'}</td></tr>`; }).join('')}</tbody>`;
-};
-
-/** The same numbers the other way round: a row for each series, and the years from left to right as in the charts. */
+/** A row for each series, and the years from left to right as in the charts. */
 const ROWS = ['installs', 'contributors', 'beginners', 'people', 'active', 'tools', 'commits', 'pulls', 'issues', 'reviews', 'comments', 'stars'];
 export const yearMatrix = () => {
   const full = Array.from({ length: LAST - years.start }, (_, i) => years.start + i), none = '<span class="none" aria-label="no data">–</span>';

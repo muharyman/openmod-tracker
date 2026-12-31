@@ -17,9 +17,9 @@ SPDX-License-Identifier: MIT
   (() => {
     const root = document.documentElement;
     try { if (localStorage.getItem('mode') === 'dark') root.dataset.mode = 'dark'; } catch { /* Then it stays light. */ }
-    // For the review only: ?b-teal is design B in teal. Without a design, one chooses here. The page for choosing shows each
+    // For the review only: ?d-teal is design D in teal. Without a design, one chooses here. The page for choosing shows each
     // design small, in the colour that is chosen there.
-    const [, design = '', colour = location.hash.slice(1)] = location.search.match(/^\?([a-d])-(blue|teal|red)\b/) ?? [];
+    const [, design = '', colour = location.hash.slice(1)] = location.search.match(/^\?([ad])-(blue|teal|red)\b/) ?? [];
     Object.assign(root.dataset, { design, colour: frameElement ? parent.document.documentElement.dataset.colour : colour });
     root.classList.toggle('small', !!frameElement);
   })();

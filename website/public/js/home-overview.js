@@ -53,5 +53,5 @@ export const show = (main, rest) => {
     draw();
     $(`[data-lead="${lead}"]`, root).focus({ preventScroll: true });
   });
-  return start(main, rest, { draw });
+  return start(main, rest, draw);
 };

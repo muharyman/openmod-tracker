@@ -4,7 +4,7 @@
 
 // All tools together: how the numbers develop per year and per month, where the people are, and how the tools divide.
 
-import { $, $$, addMonths, change, contents, day, esc, jumps, many, month, num, part, percent, plain, round, sum, versus } from './ui.js';
+import { $, $$, addMonths, change, contents, day, esc, jumps, many, month, num, part, percent, plain, sum, versus } from './ui.js';
 import { CHECKS, ecosystem, FAMILIES, installMonths, LICENCE_GROUPS, MEASURES, site, TOOLS, WORK, world } from './data.js';
 import { bars, choice, legend, lists, monthMarks, press, rows, TYPES, watch, worldMap } from './charts.js';
 import { COLOURS } from './list.js';

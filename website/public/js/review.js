@@ -4,7 +4,7 @@
 
 // For the review only: the page where one chooses a design and a colour, and the dark bar that leads back to it.
 // Once a design is chosen, this file can go, with the lines about the review in index.html, app.js and style.css and the
-// files of the two other home pages.
+// file of the other home page.
 
 import { $, $$, theme } from './ui.js';
 
@@ -12,17 +12,15 @@ const root = document.documentElement;
 const COLOURS = { blue: '#2a78d6', teal: '#0f8a7e', red: '#e31937' };
 const DESIGNS = {
   a: ['Charts', 'Opens with four questions. Each one has a short answer and a chart.'],
-  b: ['Plot', 'Opens with one large plot of all tools. You choose the two numbers to compare.'],
-  c: ['Table', 'Opens with a table of all tools. You can sort and filter by every number.'],
-  d: ['Overview', 'Opens with the leading tools for popularity, maintenance and community, and with all tools per year.'],
+  d: ['Overview', 'Opens with four topics. Each one has two numbers side by side.'],
 };
 
 const page = () => `<div class="choice"><div><h1>Choose a design</h1>
-  <p>Four versions of the same site, with the same pages and the same numbers. They differ in what the home page shows first. Pick a colour, then open a design and use it like the real site.</p></div>
+  <p>Two versions of the same site, with the same pages and the same numbers. They differ in what the home page shows first. Pick a colour, then open a design and use it like the real site.</p></div>
 <fieldset><legend>Colour</legend>${Object.entries(COLOURS).map(([name, colour]) => `<label><input type="radio" name="colour" value="${name}"><i style="background:${colour}"></i>${name[0].toUpperCase()}${name.slice(1)}</label>`).join('')}</fieldset></div>
 <ul class="designs">${Object.entries(DESIGNS).map(([id, [name, says]]) => `<li><div class="look" data-id="${id}"></div>
   <div><h2>${id.toUpperCase()}: ${name}</h2><p>${says}</p><a class="btn" href="?${id}-blue">Open design ${id.toUpperCase()}</a></div></li>`).join('')}</ul>
-<div class="also"><nav aria-label="The same in every design"><span>The same in every design:</span><a href="?a-blue#features">Feature Tracker</a><a href="?a-blue#ecosystem">Numbers per year</a><a href="?a-blue#corner">Creative corner</a></nav>
+<div class="also"><nav aria-label="The same in both designs"><span>The same in both designs:</span><a href="?a-blue#features">Feature Tracker</a><a href="?a-blue#ecosystem">Numbers per year</a><a href="?a-blue#corner">Creative corner</a></nav>
   <p>A draft for review. The site in use is <a href="https://openmod-tracker.org/">openmod-tracker.org</a>.</p></div>`;
 
 /** Show the page where one chooses. The colour stands in the address, such as #teal, so that it is still there on the way back. */

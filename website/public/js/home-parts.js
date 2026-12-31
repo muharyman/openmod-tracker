@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-// What the designs of the home page share: the side column, the charts for each question, the plot of two numbers,
+// What both designs of the home page share: the side column, the charts for each question, the plot of two numbers,
 // the numbers per year, the table with its score, what to think about before you choose, and the way to the creative corner.
 
 import { $, $$, calm, contents, day, esc, hideTip, jumps, lines, part, plain } from './ui.js';
@@ -19,7 +19,7 @@ const REPO = 'https://github.com/open-energy-transition/openmod-tracker';
 const count = (test) => TOOLS.filter(test).length;
 
 /** The name of the page, and what its numbers are. */
-export const title = (more = '') => `<h1>Open source tools for energy system modelling</h1><p>Public numbers from ${day(site.updated)}.${more}</p>`;
+const title = (more = '') => `<h1>Open source tools for energy system modelling</h1><p>Public numbers from ${day(site.updated)}.${more}</p>`;
 /** How many tools the filters leave, and the way back to all of them. */
 const pass = '<p class="pass"><span class="count"></span><button type="button" class="link" data-clear>Clear filters</button></p>';
 /** The side column of the first view: the name of the page, the tool to point out, and the sections below. */
@@ -110,10 +110,10 @@ const questions = (root) => {
 const onAxis = (k) => ({ name: AXES[k].name, title: MEANS[k][0], value: AXES[k].value, log: AXES[k].log, whole: AXES[k].whole, top: SCALED[k], show: AXES[k].show });
 
 /**
- * The plot of two numbers into `host`. The name of each axis is a menu that changes it. `heard` gets the tool under the
- * pointer, and `after` hears about every new drawing.
+ * The plot of two numbers into `host`. The name of each axis is a menu that changes it. `after` hears about every new
+ * drawing.
  */
-export const plotter = (host, { axes, heard = () => {}, after = () => {} }) => {
+const plotter = (host, { axes, after }) => {
   const menu = (way, name) => `<select data-axis="${way}" aria-label="${name}"></select>`, first = { ...axes };
   host.innerHTML = `<h3></h3><p class="def"></p><div class="plane"><p class="axis-y"><i aria-hidden="true">↑</i>${menu('y', 'Vertical axis')}<small data-log="y">log scale</small></p><p class="axis-x"><small data-log="x">log scale</small>${menu('x', 'Horizontal axis')}<i aria-hidden="true">→</i></p><div class="plot"></div></div><ul class="legend"></ul>`;
   let drawn = null;
@@ -122,16 +122,13 @@ export const plotter = (host, { axes, heard = () => {}, after = () => {} }) => {
     const [x, y] = [onAxis(axes.x), onAxis(axes.y)];
     $('h3', host).textContent = `${y.name} and ${x.name.toLowerCase()}`;
     $('[data-log="x"]', host).hidden = !x.log; $('[data-log="y"]', host).hidden = !y.log;
-    drawn = points($('.plot', host), tools(), x, y, { colour: (t) => t.family, heard, titles: false, mine: mine()?.slug, tip: (t) => lines(about(t, axes.y, axes.x)) });
+    drawn = points($('.plot', host), tools(), x, y, { colour: (t) => t.family, titles: false, mine: mine()?.slug, tip: (t) => lines(about(t, axes.y, axes.x)) });
     $('.legend', host).innerHTML = `${inks()}<li><i class="up"></i>Above the median on both</li><li><i class="dash"></i>No other tool has more of both</li>`;
     $('.def', host).textContent = `One point per tool. ${drawn.some.length} of the ${drawn.all.length} tools in the list have both numbers.`;
     after(axes);
   };
   host.addEventListener('change', (e) => { const { axis } = e.target.dataset; if (axis) { axes[axis] = e.target.value; draw(); } });
-  // Where the plot fills the rest of the window, its height follows the words above it.
-  const plot = $('.plot', host);
-  new ResizeObserver(() => { const svg = $('svg', plot); if (svg && Math.abs(svg.clientHeight - plot.clientHeight) > 1) draw(); }).observe(plot);
-  return { draw, mark: (slug) => drawn?.mark(slug), best: () => drawn?.best.map((p) => p.t) ?? [], turn: (pair) => { Object.assign(axes, pair); draw(); }, axes };
+  return { draw, mark: (slug) => drawn?.mark(slug), best: () => drawn?.best.map((p) => p.t) ?? [] };
 };
 
 // ------------------------------------------------------------------ Per year, the table and the score
@@ -178,16 +175,14 @@ export const cornerPart = () => part('corner', 'Creative corner', '<p>The same d
 
 // ------------------------------------------------------------------ Everything together
 
-export const SECTIONS = { ...Object.fromEntries(Object.entries({ ...QUESTIONS, years: YEARS }).map(([k, q]) => [k, q.nav])), table: 'Table', score: 'Score', choose: 'Before you choose', corner: 'Creative corner' };
+const SECTIONS = { ...Object.fromEntries(Object.entries({ ...QUESTIONS, years: YEARS }).map(([k, q]) => [k, q.nav])), table: 'Table', score: 'Score', choose: 'Before you choose', corner: 'Creative corner' };
 
 /**
- * Bring a home page to life: the filters, the charts, the table and the score, wherever the design puts them.
- * `sections` are the names for the bar below the head, `draw` redraws what only this design has, and `table` sets how the
- * table starts.
+ * Bring a home page to life: the filters, the charts, the table and the score. `draw` redraws what only this design has.
  */
-export const start = (main, rest, { sections = SECTIONS, draw = () => {}, table: options = {} } = {}) => {
+export const start = (main, rest, draw = () => {}) => {
   const words = rest && rest !== 'all' ? fromAddress(rest) : {}, root = main.firstElementChild;
-  const score = scorer($('#s-score', root)), table = lens($('#lens', root), options), parts = questions(root);
+  const score = scorer($('#s-score', root)), table = lens($('#lens', root)), parts = questions(root);
   const write = () => {
     $$('[data-families]', root).forEach((el) => { el.innerHTML = inks(); });
     $$('[data-answer]', root).forEach((el) => { const [k, more] = el.dataset.answer.split(' '); el.innerHTML = QUESTIONS[k].answer(!!more); });
@@ -196,7 +191,7 @@ export const start = (main, rest, { sections = SECTIONS, draw = () => {}, table:
   const charts = () => { drawFirst(root); parts.draw(); draw(); };
   const all = () => { hideTip(); write(); charts(); table.draw(); score.draw(); };
   const stops = [hear(all), filters(root), score.stop], jump = jumps(root);
-  jump.name(sections); stops.push(jump.stop);
+  jump.name(SECTIONS); stops.push(jump.stop);
   watch(root);
   const go = (id) => $(`#s-${id}`, root)?.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
   root.addEventListener('click', (e) => { const { jump: to } = e.target.closest('[data-jump]')?.dataset ?? {}; if (to) go(to); });
