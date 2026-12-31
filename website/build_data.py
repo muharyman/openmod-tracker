@@ -53,6 +53,11 @@ WORK = ["commits", "pulls", "issues", "comments", "reviews"]
 DAY_BINS = [1, 7, 30, 90, 365, np.inf]
 #: Upper edges of the bins for the number of comments and reviews an item receives.
 TALK_BINS = [0, 2, 5, 10, 20, np.inf]
+#: The first calendar year in the numbers per year.
+FIRST_YEAR = 2012
+#: The last month in which the user analysis saw every closing on GitHub. It read all repositories in full on
+#: 28 May 2026. Since then it only adds new issues and pull requests, so older ones that were closed stay open.
+LAST_FULL = pd.Period("2026-05", "M")
 
 #: Free text that people put in the company field, but that does not name an organisation.
 NOT_ORGANISATIONS = (
@@ -235,6 +240,11 @@ def in_year(df: pd.DataFrame, end: pd.Timestamp, back: int = 0) -> pd.DataFrame:
     return df[(df["created"] > stop - pd.DateOffset(years=1)) & (df["created"] <= stop)]
 
 
+def install_months(names: pd.Index) -> list[str]:
+    """Select the columns that hold the installs of one month, such as `2026-06`, oldest first."""
+    return sorted(name for name in names if re.fullmatch(r"\d{4}-\d{2}", str(name)))
+
+
 def weekly_work(work: pd.DataFrame, end: pd.Timestamp) -> list[int]:
     """Count the work in each of the 52 weeks up to `end`, oldest first."""
     age = (end - work["created"]).dt.total_seconds() // (7 * 24 * 3600)
@@ -253,6 +263,33 @@ def monthly_counts(
     table = df.groupby([month, "kind"]).size().unstack(fill_value=0).reindex(months)
     table = table.fillna(0).astype(int)
     return str(months[0]), {kind: table[kind].tolist() for kind in table.columns}
+
+
+def still_open(df: pd.DataFrame, end: pd.Timestamp) -> dict | None:
+    """Count the issues and pull requests of one repository that were open at the end of each month.
+
+    Args:
+        df: Interactions with the repository.
+        end: Time of the latest interaction with any repository.
+
+    Returns:
+        One number per month and kind, for the same months as `monthly_counts`. `known` tells for how many of these
+        months we saw every closing. Later numbers are too high. GitLab repositories are read in full each time.
+    """
+    items = df[df["kind"].isin(["issues", "pulls"])]
+    if items.empty:
+        return None
+    months = pd.period_range(df["created"].min(), end, freq="M")
+
+    def so_far(times: pd.Series) -> pd.Series:
+        counts = times.dt.to_period("M").value_counts()
+        return counts.reindex(months, fill_value=0).cumsum()
+
+    gitlab = df["repo"].iloc[0].startswith("gl:")
+    return {
+        kind: (so_far(own["created"]) - so_far(own["closed_at"])).tolist()
+        for kind, own in items.groupby("kind")
+    } | {"known": len(months) if gitlab else int((months <= LAST_FULL).sum())}
 
 
 def spread(values: pd.Series, edges: list[float]) -> dict | None:
@@ -299,12 +336,10 @@ def absence_factor(commits: pd.DataFrame) -> int | None:
     """Count the fewest people who together wrote half of the commits.
 
     This is the contributor absence factor of CHAOSS, also known as the bus factor.
-    Commits without a username count towards the total only.
+    Commits without a username count towards the total only. If most have none, nobody can tell.
     """
-    if commits.empty:
-        return None
-    share = commits["username"].value_counts().cumsum() / len(commits)
-    return int((share < 0.5).sum()) + 1 if len(share) else None
+    share = commits["username"].value_counts().cumsum() / max(1, len(commits))
+    return int((share < 0.5).sum()) + 1 if (share >= 0.5).any() else None
 
 
 def count_kinds(df: pd.DataFrame) -> dict[str, int]:
@@ -502,12 +537,15 @@ def documentation(tool: pd.Series) -> tuple[str | None, str | None]:
     return None, None
 
 
-def describe_tool(tool: pd.Series, df: pd.DataFrame, end: pd.Timestamp) -> dict:
-    """Summarise one tool for the city, the ranking and the comparison.
+def describe_tool(
+    tool: pd.Series, df: pd.DataFrame, users: pd.DataFrame, end: pd.Timestamp
+) -> dict:
+    """Summarise one tool for the home page, the ranking and the comparison.
 
     Args:
         tool: Row of the table made by `load_tools`.
         df: Interactions with the repository of this tool.
+        users: People who used or worked on this tool.
         end: Time of the latest interaction with any tool.
     """
     docs, docs_kind = documentation(tool)
@@ -519,8 +557,7 @@ def describe_tool(tool: pd.Series, df: pd.DataFrame, end: pd.Timestamp) -> dict:
     commits = year[year["kind"] == "commits"]
     by_person = commits["username"].value_counts()
     merge, close = days_open(df, "pulls"), days_open(df, "issues")
-    months = [c for c in tool.index if re.fullmatch(r"\d{4}-\d{2}", str(c))]
-    installs = tool[sorted(months)].astype(float)
+    installs = tool[install_months(tool.index)].astype(float)
     addresses = {
         "PyPI": tool["pypi_package_url"],
         "conda": tool["anaconda_package_url"],
@@ -570,6 +607,9 @@ def describe_tool(tool: pd.Series, df: pd.DataFrame, end: pd.Timestamp) -> dict:
         "mergeDays": merge.median() if len(merge) >= 5 else None,
         "closeDays": close.median() if len(close) >= 5 else None,
         "installs": [clean(v) for v in installs] if installs.notna().any() else None,
+        "community": len(users) or None,
+        "organisations": users["company"].nunique() if len(users) else None,
+        "countries": users["location"].nunique() if len(users) else None,
     }
     return {key: clean(value) for key, value in result.items()}
 
@@ -643,10 +683,64 @@ def left_out(tools: pd.DataFrame) -> list[list]:
     return result
 
 
+def count_period(df: pd.DataFrame, first: pd.Series) -> dict:
+    """Count the work, the people and the tools with a commit in one period.
+
+    Args:
+        df: Interactions of the period.
+        first: Time of the first commit of each person, for the people who began in the period.
+    """
+    commits = df[df["kind"] == "commits"]
+    return count_kinds(df) | {
+        "people": df[df["kind"].isin(WORK)]["username"].nunique(),
+        "contributors": commits["username"].nunique(),
+        "beginners": int(first.between(df["created"].min(), df["created"].max()).sum()),
+        "active": commits["repo"].nunique(),
+    }
+
+
+def installs_per_year(tools: pd.DataFrame) -> dict:
+    """Add up the installs of all tools per calendar year, with the first and the last month that we know.
+
+    `same` is the total of the year before in the months that the last year has so far, to compare the two.
+    """
+    total = tools[install_months(tools.columns)].astype(float).sum()
+    years = {year: own for year, own in total.groupby(total.index.str[:4])}
+    last = years[max(years)]
+    return {
+        "start": int(min(years)),
+        "values": [int(own.sum()) for own in years.values()],
+        "months": [[own.index[0][5:], own.index[-1][5:]] for own in years.values()],
+        "last": int(last.sum()),
+        "same": int(total[[f"{int(m[:4]) - 1}{m[4:]}" for m in last.index]].sum()),
+    }
+
+
+def per_year(df: pd.DataFrame, tools: pd.DataFrame, end: pd.Timestamp) -> dict:
+    """Describe the ecosystem in each calendar year since `FIRST_YEAR`.
+
+    The last year is not over. `same` describes the year before up to the same day, to compare the two.
+    """
+    commits = df[df["kind"] == "commits"]
+    first = commits.groupby("username")["created"].min()
+    year = df["created"].dt.year
+    rows = [count_period(df[year == y], first) for y in range(FIRST_YEAR, end.year + 1)]
+    past = end - pd.DateOffset(years=1)
+    created = pd.to_datetime(tools["created_at"], utc=True).dt.year
+    return {
+        "start": FIRST_YEAR,
+        **{key: [row[key] for row in rows] for key in rows[0]},
+        "tools": [int((created == FIRST_YEAR + i).sum()) for i in range(len(rows))],
+        "toolsBefore": int((created < FIRST_YEAR).sum()),
+        "same": count_period(df[(year == past.year) & (df["created"] <= past)], first),
+        "installs": installs_per_year(tools),
+    }
+
+
 def describe_ecosystem(
     df: pd.DataFrame, users: pd.DataFrame, tools: pd.DataFrame, end: pd.Timestamp
 ) -> dict:
-    """Summarise all tools together: work per month, people, security and where tools were found."""
+    """Summarise all tools together: work per month and year, people, security and where tools were found."""
     work = df[df["kind"].isin(WORK)]
     start, monthly = monthly_counts(df[df["created"] >= "2018-01-01"], end)
     month = work["created"].dt.to_period("M")
@@ -665,6 +759,7 @@ def describe_ecosystem(
         "monthly": {"start": start, **monthly},
         "year": total(0),
         "before": total(1),
+        "years": per_year(df, tools, end),
         "tracked": int(df["repo"].nunique()),
         "users": count_people(users),
         "countryTypes": {
@@ -703,24 +798,25 @@ def build() -> tuple[dict, list[dict]]:
         ["stargazers_count", "slug"], ascending=[False, True]
     ).iterrows():
         own = groups.get(tool["repo"], df.iloc[:0])
+        around = user_groups.get(tool["repo"], users.iloc[:0])
         start, monthly = monthly_counts(own, end)
         part = len(summaries) % N_DETAIL_FILES
-        summaries.append(describe_tool(tool, own, end) | {"part": part})
+        summaries.append(describe_tool(tool, own, around, end) | {"part": part})
         details[part][tool["slug"]] = {
             "monthly": {"start": start, **monthly},
             "year": work_summary(in_year(own, end), companies),
             "all": work_summary(own, companies),
-            "users": count_people(user_groups.get(tool["repo"], users.iloc[:0])),
+            "open": still_open(own, end),
+            "users": count_people(around),
             "security": checks.get(tool_id),
             "related": related.get(tool["slug"], []),
         }
-    months = sorted(c for c in tools.columns if re.fullmatch(r"\d{4}-\d{2}", str(c)))
     # On any day some tool changes, so the latest change tells when the statistics were collected.
     updated = tools[["pushed_at", "updated_at"]].stack().max()
     site = {
         "updated": updated[:10],
         "end": end.date().isoformat(),
-        "installMonths": months,
+        "installMonths": install_months(tools.columns),
         "tools": summaries,
         "ecosystem": describe_ecosystem(df, users, tools, end),
     }

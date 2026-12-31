@@ -236,6 +236,54 @@ class TestPeriods:
         """A tool that we cannot follow has no months."""
         assert build_data.monthly_counts(work.iloc[:0], END) == (None, {})
 
+    @pytest.mark.parametrize(("repo", "known"), [("gh:a/b", 2), ("gl:a/b", 5)])
+    def test_still_open(self, repo, known):
+        """An item is open from the month in which it began until the month in which somebody closed it."""
+        opened = pd.to_datetime(["2026-04-30", "2026-05-02", "2026-07-01"])
+        closed = pd.to_datetime([None, "2026-07-31", None])
+        items = {"kind": "issues", "created": opened, "closed_at": closed}
+        end = pd.Timestamp("2026-08-15")
+        result = build_data.still_open(pd.DataFrame(items | {"repo": repo}), end)
+        assert result == {"issues": [1, 2, 2, 2, 2], "known": known}
+
+    def test_still_open_without_items(self, work):
+        """A repository without issues and pull requests has no such numbers."""
+        assert build_data.still_open(work, END) is None
+
+    def test_per_year(self):
+        """Each year counts its own people, and the last year has the same months of the year before."""
+        rows = [
+            ("ann", "commits", "a", "2012-03-01"),
+            ("ann", "commits", "b", "2013-02-01"),
+            ("bob", "commits", "b", "2013-12-01"),
+            ("cem", "issues", "b", "2014-02-01"),
+            (None, "commits", "b", "2014-03-01"),
+        ]
+        df = pd.DataFrame(rows, columns="username kind repo created".split())
+        df["created"] = pd.to_datetime(df["created"])
+        tools = pd.DataFrame(
+            {
+                "created_at": ["2010-01-01T00:00:00Z", "2013-05-01T00:00:00Z"],
+                **{"2013-01": [1, None], "2013-02": [5, 7], "2014-01": [2, 3]},
+            }
+        )
+        years = build_data.per_year(df, tools, df["created"].max())
+        assert years["start"] == 2012
+        assert years["contributors"] == [1, 2, 0]
+        assert years["beginners"] == [1, 1, 0]
+        assert years["people"] == [1, 2, 1]
+        assert years["commits"] == [1, 2, 1]
+        assert years["active"] == [1, 1, 1]
+        assert (years["tools"], years["toolsBefore"]) == ([0, 1, 0], 1)
+        assert (years["same"]["commits"], years["same"]["contributors"]) == (1, 1)
+        assert years["installs"] == {
+            "start": 2013,
+            "values": [13, 5],
+            "months": [["01", "02"], ["01", "01"]],
+            "last": 5,
+            "same": 1,
+        }
+
     def test_spread(self):
         """A value on the edge of a bin belongs to the lower one."""
         result = build_data.spread(pd.Series([0.5, 1, 3, 400]), build_data.DAY_BINS)
@@ -252,15 +300,16 @@ class TestPeople:
             (["ann"] * 3, 1),
             (["ann", "bob"], 1),
             (["ann", "ann", "bob", "cem", "dee"], 2),
+            (["ann", "bob", None, None], 2),
             (["ann", None, None, None], None),
+            ([None], None),
             ([], None),
         ],
     )
     def test_absence_factor(self, authors, expected):
-        """Count the fewest people who wrote half of the commits."""
+        """Count the fewest people who wrote half of the commits, if enough commits have a name."""
         commits = pd.DataFrame({"username": pd.Series(authors, dtype=object)})
-        result = build_data.absence_factor(commits)
-        assert result == expected if expected else result in (None, 2)
+        assert build_data.absence_factor(commits) == expected
 
     def test_top_people(self):
         """People are sorted by everything they did, then by name."""
@@ -427,6 +476,19 @@ class TestFiles:
         year = built[0]["ecosystem"]["year"]
         for kind in [*build_data.WORK, "stars", "forks"]:
             assert sum(tool["year"][kind] for tool in tools.values()) == year[kind]
+
+    def test_the_years_add_up(self, built, details):
+        """The tools together did as much in each year as the ecosystem."""
+        years = built[0]["ecosystem"]["years"]
+        for kind in [*build_data.WORK, "stars", "forks"]:
+            own = [tool["monthly"] for tool in details.values()]
+            months = [
+                pd.Series(m[kind], pd.period_range(m["start"], None, len(m[kind]), "M"))
+                for m in own
+                if kind in m
+            ]
+            total = pd.concat(months).groupby(lambda month: month.year).sum()
+            assert total.loc[years["start"] :].tolist() == years[kind]
 
     @pytest.mark.parametrize(
         ("column", "key", "scale"),
