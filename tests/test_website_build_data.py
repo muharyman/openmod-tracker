@@ -545,6 +545,12 @@ class TestFiles:
         text = json.dumps(built, ensure_ascii=False)
         assert not re.findall(r"[\w.+-]+@\w[\w-]*\.\w+", text)
 
+    def test_names_in_commits_are_logins(self, everything):
+        """We link names to profiles, so they must be logins. In git, anybody can write any name, also with a space."""
+        commits = everything[everything["kind"] == "commits"]
+        names = commits.loc[commits["repo"].str.startswith("gh:"), "username"].dropna()
+        assert not names.str.contains(r"[\s@]").any()
+
     def test_links_open_web_pages(self, tools):
         """No address can run a script."""
         for tool in tools.values():

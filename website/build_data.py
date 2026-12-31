@@ -348,7 +348,7 @@ def history(df: pd.DataFrame, companies: pd.Series) -> dict | None:
     names = df["username"].where(df["bot"] | df["kind"].isin(WORK))
     who, people = pd.factorize(names, sort=True)
     bots = set(names[df["bot"]])
-    # The name of an account has no space and no @. Other names stand in commits without an account.
+    # For a commit, GitHub gives us the account and GitLab an email address. Accounts have no space and no @.
     types = [
         2 if name in bots else 1 if re.fullmatch(r"[\w.-]+", name) else 0
         for name in people
