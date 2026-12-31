@@ -10,7 +10,7 @@ import { ALL, BY, FAMILIES, KEYS, LICENCE_GROUPS, MEASURES, pointsOf, PRESETS, T
 import { short } from './plots.js';
 import { combobox, field } from './pick.js';
 
-const FRESH = () => ({ q: '', tasks: [], languages: [], licences: [], ranges: {}, paid: false, unlicensed: false });
+const FRESH = () => ({ q: '', tasks: [], languages: [], licences: [], docs: [], ranges: {}, paid: false, unlicensed: false });
 /** `mine` is the tool that the charts point out, for somebody who looks after a tool or wants to know one better. */
 export const state = { ...FRESH(), sort: { key: 'stars', down: true }, scored: false, weights: PRESETS.balanced.weights, by: 'place', mine: null };
 try { state.mine = BY[localStorage.getItem('mine')]?.slug ?? null; } catch { /* Then no tool is pointed out. */ }
@@ -82,11 +82,12 @@ for (const t of TOOLS) languages[t.language ?? 'none'] = (languages[t.language ?
 export const LANGUAGES = Object.fromEntries(Object.keys(languages).sort((a, b) => (a === 'none') - (b === 'none') || languages[b] - languages[a]).map((k) => [k, k === 'none' ? 'Not detected' : k]));
 export const inFamily = (family) => [...new Set(TOOLS.filter((t) => t.family === family).map((t) => t.language ?? 'none'))];
 
-/** The three lists that people filter by. `of` gives the entries of a tool. */
+/** The lists that people filter by. `of` gives the entries of a tool. */
 export const KINDS = {
   tasks: { name: 'Task', items: { ...Object.fromEntries(Object.entries(TASKS).map(([k, v]) => [k, v.name])), none: 'No label yet' }, of: (t) => (t.tasks.length ? t.tasks : ['none']) },
   languages: { name: 'Language', items: LANGUAGES, of: (t) => [t.language ?? 'none'] },
   licences: { name: 'Licence', items: Object.fromEntries(Object.entries(LICENCE_GROUPS).map(([k, v]) => [k, v.name])), of: (t) => [t.licenceGroup] },
+  docs: { name: 'Docs', items: { yes: 'With docs', none: 'No docs found' }, of: (t) => [t.docs ? 'yes' : 'none'] },
 };
 const inside = (t) => Object.entries(state.ranges).every(([k, { from, to, data }]) => {
   const a = AXES[k], v = a.value(t);
@@ -112,7 +113,7 @@ export const placeIn = (k, t) => { const v = AXES[k].value(t), all = topBy(k); r
 export const mine = () => (state.mine ? tools().find((t) => t.slug === state.mine) ?? null : null);
 export const point = (slug) => { try { if (slug) localStorage.setItem('mine', slug); else localStorage.removeItem('mine'); } catch { /* It lasts until the page closes. */ } set({ mine: slug }); };
 /** How many tools an entry of a filter would show, with all other filters as they are. */
-export const countOf = (kind, value) => TOOLS.filter((t) => passes(t, kind) && (state.unlicensed || t.licenceGroup !== 'none' || value === 'none') && (state.paid || !t.paid || (kind === 'languages' && value === t.language)) && KINDS[kind].of(t).includes(value)).length;
+export const countOf = (kind, value) => TOOLS.filter((t) => passes(t, kind) && (state.unlicensed || t.licenceGroup !== 'none' || (kind === 'licences' && value === 'none')) && (state.paid || !t.paid || (kind === 'languages' && value === t.language)) && KINDS[kind].of(t).includes(value)).length;
 export const kept = (key) => TOOLS.filter((t) => passes(t) && (key === 'paid' ? t.paid : t.licenceGroup === 'none')).length;
 export const filtered = () => !!state.q || Object.keys(KINDS).some((k) => state[k].length) || Object.keys(state.ranges).length > 0 || state.paid || state.unlicensed;
 
@@ -192,7 +193,7 @@ export const slider = (k) => {
   <p><output>${span(k, r)}</output>${a.known < TOOLS.length ? `<label class="tick"><input type="checkbox" data-only ${r.data ? 'checked' : ''}><span>Only the ${a.known} with data</span></label>` : ''}</p></fieldset>`;
 };
 export const openRange = (button, k) => openPop(button, `${slider(k)}<button type="button" class="btn quiet" data-drop="${k}">Clear</button>`, { cls: 'pop-range', label: `Filter by ${AXES[k].name.toLowerCase()}` });
-export const openNumbers = (button) => openPop(button, Object.values(GROUPS).map((g) => `<h3>${g.name}</h3><div class="many">${g.keys.map(slider).join('')}</div>`).join(''), { cls: 'pop-many', label: 'Filter by numbers' });
+export const openNumbers = (button) => openPop(button, [...(state.scored ? [{ name: 'Your own score', keys: ['score'] }] : []), ...Object.values(GROUPS)].map((g) => `<h3>${g.name}</h3><div class="many">${g.keys.map(slider).join('')}</div>`).join(''), { cls: 'pop-many', label: 'Filter by numbers' });
 
 pop.addEventListener('input', (e) => {
   const { kind } = e.target.dataset, box = e.target.closest('[data-number]');

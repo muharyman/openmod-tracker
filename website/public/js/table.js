@@ -21,6 +21,7 @@ const words = {
   tasks: { name: 'Task', html: (t) => t.tasks.map((k) => TASKS[k].name).join(', ') || none('no label yet'), csv: (t) => t.tasks.map((k) => TASKS[k].name).join(', ') },
   languages: { name: 'Language', html: (t) => `<i class="chip ${t.family}"></i>${t.language ? esc(t.language) : none('not detected')}`, csv: (t) => t.language },
   licences: { name: 'Licence', html: (t) => (t.licence ? esc(licenceName(t)) : none('none found')), csv: (t) => (t.licence ? licenceName(t) : '') },
+  docs: { name: 'Docs', html: (t) => (t.docs ? `<a href="${esc(t.docs)}">Open</a>` : none('none found')), csv: (t) => t.docs },
 };
 const write = { security: (v) => v.toFixed(1), shared: (v) => String(Math.round(v * 100)), score: (v) => v.toFixed(0) };
 
@@ -37,7 +38,7 @@ const SETS = {
   all: { name: 'All columns', keys: [...withWeeks(NUMBERS), ...ABOUT, 'docs'] },
 };
 /** How wide a column is, next to one with a number. A date and words need more room, as in the stylesheet. */
-const weight = (k) => (words[k] || k === 'docs' ? 1.375 : AXES[k]?.dot ? 1.25 : 1);
+const weight = (k) => (words[k] ? 1.375 : AXES[k]?.dot ? 1.25 : 1);
 const weights = (keys) => keys.reduce((n, k) => n + weight(k), 0);
 /** The columns of a set. Next to the key numbers there may be room for one more. */
 const columnsOf = (set, room) => {
@@ -67,10 +68,9 @@ const sortable = (k, name, title = '') => `<button type="button" class="by" data
 const order = (k) => (state.sort.key === k ? (state.sort.down ? 'descending' : 'ascending') : 'none');
 const head = (k, lead, unit) => {
   if (k === 'weeks') return `<th scope="col" class="week"><b>Per week</b><small>${SPAN}</small></th>`;
-  if (k === 'docs') return '<th scope="col" class="w"><b>Docs</b></th>';
   if (words[k]) return `<th scope="col" class="w"><b>${words[k].name}</b><button type="button" class="box drop ${state[k].length ? 'set' : ''}" data-menu-in-table="${k}" aria-expanded="false">${state[k].length ? `${state[k].length} chosen` : 'Any'}</button></th>`;
   const a = AXES[k], on = order(k) !== 'none';
-  return `<th scope="col" class="n ${k === lead ? 'lead' : ''} ${a.dot ? 'dot' : ''} ${on ? 'on' : ''}" aria-sort="${order(k)}">${sortable(k, a.name, a.says)}<small>${a.unit}</small>${k === 'score' ? '<span class="gap"></span>' : `<button type="button" class="brush" data-range="${k}" aria-expanded="false" aria-label="Filter by ${a.name.toLowerCase()}">${histogram(k)}</button>`}<span class="scale">${a.ticks.map(([p, v]) => `<i style="left:${p.toFixed(1)}%;transform:translateX(-${shift(p, v, unit * weight(k) - GAP).toFixed(0)}%)">${v}</i>`).join('')}</span></th>`;
+  return `<th scope="col" class="n ${k === lead ? 'lead' : ''} ${a.dot ? 'dot' : ''} ${on ? 'on' : ''}" aria-sort="${order(k)}">${sortable(k, a.name, a.says)}<small>${a.unit}</small><button type="button" class="brush" data-range="${k}" aria-expanded="false" aria-label="Filter by ${a.name.toLowerCase()}">${histogram(k)}</button><span class="scale">${a.ticks.map(([p, v]) => `<i style="left:${p.toFixed(1)}%;transform:translateX(-${shift(p, v, unit * weight(k) - GAP).toFixed(0)}%)">${v}</i>`).join('')}</span></th>`;
 };
 /** Thin lines at the ticks of each axis, through all rows. */
 const grid = (all) => all.map((k, i) => (AXES[k] ? `.lens tbody tr>:nth-child(${i + 2}){--grid-lines:${AXES[k].ticks.map(([p]) => `linear-gradient(var(--line),var(--line)) ${Math.min(100, p).toFixed(1)}% 0/1px 100% no-repeat`).join(',')}}` : '')).join('');
@@ -79,7 +79,7 @@ const csv = () => {
   const quote = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
   const keys = [...(state.scored ? ['score'] : []), ...NUMBERS];
   const value = (k, t) => (k === 'created' ? t.created : k === 'updated' ? t.updated : k === 'score' ? AXES.score.value(t).toFixed(1) : k === 'shared' && t.shared != null ? (t.shared * 100).toFixed(1) : AXES[k].value(t));
-  return [['Tool', 'Repository', ...keys.map((k) => AXES[k].name), 'Task', 'Language', 'Licence', 'Documentation'], ...tools().map((t) => [t.name, t.repo, ...keys.map((k) => value(k, t)), words.tasks.csv(t), words.languages.csv(t), words.licences.csv(t), t.docs])].map((line) => line.map(quote).join(',')).join('\n');
+  return [['Tool', 'Repository', ...keys.map((k) => AXES[k].name), ...Object.values(words).map((w) => w.name)], ...tools().map((t) => [t.name, t.repo, ...keys.map((k) => value(k, t)), ...Object.values(words).map((w) => w.csv(t))])].map((line) => line.map(quote).join(',')).join('\n');
 };
 
 // ------------------------------------------------------------------ The table itself
@@ -100,9 +100,9 @@ export const lens = (host) => {
     root.classList.toggle('all', all); root.classList.toggle('wide-open', wide);
     press(root, 'set', now);
     pick.innerHTML = `${options(wide ? '' : lead)}<option value="created" ${lead === 'created' && !wide ? 'selected' : ''}>Created</option><option value="updated" ${lead === 'updated' && !wide ? 'selected' : ''}>Last change</option><option value="" ${wide ? 'selected' : ''}>All columns</option>`;
-    const row = (t, cls = '') => `<tr data-tool="${t.slug}" class="${cls}"><th scope="row"><i class="chip ${t.family}"></i><a href="#tool-${t.slug}">${breakable(t.name)}</a><span>${esc(t.owner)}</span><button type="button" class="add" data-basket="${t.slug}" aria-pressed="${collected().includes(t.slug)}" aria-label="Compare ${esc(t.name)}" title="Add to the comparison"></button></th>${keys.map((k) => (k === 'weeks' ? weeks(t) : k === 'docs' ? `<td class="w">${t.docs ? `<a href="${esc(t.docs)}">Open</a>` : none('none found')}</td>` : words[k] ? `<td class="w">${words[k].html(t)}</td>` : cell(k, t, state.sort.key === k, unit * weight(k) - GAP).replace('class="n', `class="n ${k === lead ? 'lead' : ''}`))).join('')}</tr>`;
+    const row = (t, cls = '') => `<tr data-tool="${t.slug}" class="${cls}"><th scope="row"><i class="chip ${t.family}"></i><a href="#tool-${t.slug}">${breakable(t.name)}</a><span>${esc(t.owner)}</span><button type="button" class="add" data-basket="${t.slug}" aria-pressed="${collected().includes(t.slug)}" aria-label="Compare ${esc(t.name)}" title="Add to the comparison"></button></th>${keys.map((k) => (k === 'weeks' ? weeks(t) : words[k] ? `<td class="w">${words[k].html(t)}</td>` : cell(k, t, state.sort.key === k, unit * weight(k) - GAP).replace('class="n', `class="n ${k === lead ? 'lead' : ''}`))).join('')}</tr>`;
     const named = now === 'main' || now === 'all', names = keys.map(groupOf), spans = names.map((g, i) => (g === names[i - 1] ? 0 : names.slice(i).findIndex((x) => x !== g)));
-    frame.innerHTML = `<style>${grid(keys)}</style><table style="--row:${ROW}px;--unit:${unit}px"><thead>${named ? `<tr class="over"><td></td>${names.map((g, i) => (spans[i] ? `<th scope="colgroup" colspan="${spans[i] < 0 ? names.length - i : spans[i]}">${g}</th>` : '')).join('')}</tr>` : ''}<tr><th scope="col" class="corner" aria-sort="${order('name')}">${sortable('name', 'Tool')}</th>${keys.map((k) => head(k, lead, unit)).join('')}</tr></thead><tbody>${own ? row(own, 'mine') : ''}${list.slice(0, n).map((t) => row(t)).join('')}</tbody></table>${list.length ? '' : '<p class="nothing">No tool matches these filters. <button type="button" class="link" data-clear>Clear filters</button></p>'}`;
+    frame.innerHTML = `<style>${grid(keys)}</style><table style="--row:${ROW}px;--unit:${unit}px"><thead>${named ? `<tr class="over"><td></td>${names.map((g, i) => (!spans[i] ? '' : g ? `<th scope="colgroup" colspan="${spans[i] < 0 ? names.length - i : spans[i]}">${g}</th>` : '<td></td>')).join('')}</tr>` : ''}<tr><th scope="col" class="corner" aria-sort="${order('name')}">${sortable('name', 'Tool')}</th>${keys.map((k) => head(k, lead, unit)).join('')}</tr></thead><tbody>${own ? row(own, 'mine') : ''}${list.slice(0, n).map((t) => row(t)).join('')}</tbody></table>${list.length ? '' : '<p class="nothing">No tool matches these filters. <button type="button" class="link" data-clear>Clear filters</button></p>'}`;
     frame.scrollLeft = left; frame.scrollTop = up;
     const more = $('[data-all]', root);
     more.hidden = list.length <= n && !all;

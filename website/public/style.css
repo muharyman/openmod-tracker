@@ -624,6 +624,7 @@ td.n .none { text-indent: 0; }
 /* The field that picks the tool to point out, and the name of that tool. */
 .marker { min-width: 0; }
 .pick { position: relative; }
+.again .box:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .pick .box { width: 100%; }
 .pick .found { left: 0; right: auto; top: calc(100% + 2px); width: 320px; }
 .marked { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 2px 0 10px; border: 1px solid var(--link); background: var(--wash); font-size: var(--t2); }
@@ -692,10 +693,9 @@ td.n .none { text-indent: 0; }
 .lens tr.over > :nth-child(2) { padding-left: var(--pad); box-shadow: none; }
 .lens thead b { font-weight: 600; }
 .lens thead small { display: block; color: var(--muted); font-weight: 400; line-height: 1.4; white-space: nowrap; }
-.lens :is(.brush, .gap) { display: block; width: 100%; height: 27px; padding-top: 4px; border-bottom: 1px solid var(--axis); }
-.lens .brush { cursor: ew-resize; }
+.lens .brush { display: block; width: 100%; height: 27px; padding-top: 4px; border-bottom: 1px solid var(--axis); cursor: ew-resize; }
 .lens .brush svg { width: 100%; height: 22px; }
-.lens .brush:hover rect { fill: var(--data); }
+.lens .brush:hover svg:not(.cut) rect { fill: var(--data); }
 .lens .scale { position: relative; display: block; height: 16px; color: var(--muted); font-size: var(--t1); font-weight: 400; }
 .lens .scale i { position: absolute; top: 1px; }
 .lens thead .w .box { width: 100%; height: 26px; margin-top: 7px; padding: 0 22px 0 8px; }
@@ -1222,7 +1222,8 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
   .part > header { padding-block: 28px 20px; border-right: 0; border-bottom: 1px solid var(--line); }
   .part > header > div { position: static; }
   .part > header :is(h2, p) { max-width: 72ch; }
-  .again { max-width: 560px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .again { max-width: 640px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .again .box:last-child:nth-child(odd) { grid-column: auto; }
   .panel, .knobs { border-right: 0; border-bottom: 1px solid var(--line); }
   .panel { padding-block: 24px 20px; }
   .panel .contents { display: none; }
@@ -1308,6 +1309,7 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
   .aligned > .cell { display: block; }
   .ask .plot, .ask .stacked { height: 256px; }
   .four thead tr > :first-child { width: 31%; }
+  .again .box:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .four tbody :is(th, td) { height: 28px; }
   .plot.tall:not(.listed) { height: 300px; }
   .notes.pair-up { grid-template-columns: minmax(0, 1fr); }
@@ -1325,7 +1327,7 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
   .sieve .all { display: none; }
   .sieve.open .all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex: 1 0 100%; padding: 12px var(--pad) 14px; border-top: 1px solid var(--line); }
   .sieve .all > .box, .sieve .all > input.box, .grid-bar select.box { width: 100%; max-width: none; margin: 0; }
-  .sieve .all > :is(input, .hides, .link, .signs, .seg, select) { grid-column: 1 / -1; margin: 0; }
+  .sieve .all > :is(input, .hides, .link, .signs, .seg, select, [data-menu='numbers']) { grid-column: 1 / -1; margin: 0; }
   .sieve .all > .link { min-height: 32px; }
   .hides button { min-height: 32px; }
   .front .pass { display: none; }

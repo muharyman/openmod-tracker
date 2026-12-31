@@ -65,7 +65,7 @@ export const scorer = (host) => {
     if (b === button) { rest(); set(state.scored ? {} : { scored: true, sort: { key: 'score', down: true } }); if (state.scored) panel.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); }
     if (b.dataset.preset) set({ weights: PRESETS[b.dataset.preset].weights });
     if (b.dataset.by) set({ by: b.dataset.by });
-    if (b.id === 'no-score') { set({ scored: false, sort: state.sort.key === 'score' ? { key: 'stars', down: true } : state.sort }); button.focus(); }
+    if (b.id === 'no-score') { const { score: gone, ...ranges } = state.ranges; set({ scored: false, ranges, sort: state.sort.key === 'score' ? { key: 'stars', down: true } : state.sort }); button.focus(); }
   });
   host.addEventListener('input', (e) => { const { dial: i } = e.target.dataset; if (i != null) set({ weights: state.weights.map((w, j) => (j === +i ? +e.target.value : w)) }); });
   draw();
