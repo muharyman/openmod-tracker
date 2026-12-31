@@ -674,7 +674,7 @@ td.n .none { text-indent: 0; }
 /* ------------------------------------------------------------------ The table */
 
 /* Every column is a chart. The first one is as wide as the side column, and the name of the table stands on its head. */
-.wide { border-top: 1px solid var(--line); }
+section.wide { border-top: 1px solid var(--line); }
 .lens { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
 .lens > .left { grid-row: 1; display: grid; align-items: center; min-width: 0; padding: 0 12px 0 var(--pad); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .sets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-width: 0; padding: 6px var(--pad); border-bottom: 1px solid var(--line); font-size: var(--t2); }

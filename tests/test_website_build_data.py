@@ -383,8 +383,8 @@ class TestHistory:
             row("dee", "stargazer", day=5),
             row("my-bot", "pr", "author", 8, closed="2026-01-07", day=6),
         ]
-        df, accounts = interactions(tmp_path, rows), {"gh": {"ann", "bob", "my-bot"}}
-        return build_data.history(df, pd.Series({"ann": "mit"}), accounts)
+        df = interactions(tmp_path, rows)
+        return build_data.history(df, pd.Series({"ann": "mit"}))
 
     def test_history(self, lists):
         """It says when, what, who and on which item, and shows no email address and no name of a star."""
@@ -404,7 +404,7 @@ class TestHistory:
     def test_history_of_nothing(self, tmp_path):
         """A tool that we cannot follow has no history."""
         df = interactions(tmp_path, [row("ann", "fork")])
-        assert build_data.history(df[:0], pd.Series(), {}) is None
+        assert build_data.history(df[:0], pd.Series()) is None
 
     def test_summary(self, browser, lists):
         """The browser counts bots only if somebody wants to see them."""

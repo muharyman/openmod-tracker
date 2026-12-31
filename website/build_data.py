@@ -322,15 +322,12 @@ def count_kinds(df: pd.DataFrame) -> dict[str, int]:
     return {kind: int(counts.get(kind, 0)) for kind in KINDS}
 
 
-def history(
-    df: pd.DataFrame, companies: pd.Series, accounts: dict[str, set]
-) -> dict | None:
+def history(df: pd.DataFrame, companies: pd.Series) -> dict | None:
     """List everything that happened on one repository, so that the browser can count any period.
 
     Args:
         df: Interactions with the repository, also those of bots, oldest first.
         companies: Employer of each person.
-        accounts: The names that are certainly those of an account, for `gh` and for `gl`.
 
     Returns:
         Four lists with one entry per interaction: `day` (days since the entry before), `kind` (its place in
@@ -351,7 +348,11 @@ def history(
     names = df["username"].where(df["bot"] | df["kind"].isin(WORK))
     who, people = pd.factorize(names, sort=True)
     bots = set(names[df["bot"]])
-    types = [2 if name in bots else int(name in accounts[host]) for name in people]
+    # The name of an account has no space and no @. Other names stand in commits without an account.
+    types = [
+        2 if name in bots else 1 if re.fullmatch(r"[\w.-]+", name) else 0
+        for name in people
+    ]
     items = df[df["kind"].isin(["pulls", "issues"])]
     places = pd.MultiIndex.from_frame(items[["item", "number"]])
     took = (items["done"] - items["created"]).dt.total_seconds()
@@ -780,9 +781,6 @@ def build() -> tuple[dict, dict[str, dict]]:
     related = related_tools(by_repo, slugs)
     checks = security_checks()
     groups = dict(list(everything.groupby("repo")))
-    # A commit may carry a name that is no account, or the account of somebody else. All else takes an account.
-    sure = everything[~everything["kind"].isin(["commits", "stars"])]
-    accounts = sure.groupby(sure["repo"].str[:2])["username"].agg(set).to_dict()
     user_groups = dict(list(by_repo.groupby("repos")))
 
     summaries: list[dict] = []
@@ -794,7 +792,7 @@ def build() -> tuple[dict, dict[str, dict]]:
         around = user_groups.get(tool["repo"], users.iloc[:0])
         summaries.append(describe_tool(tool, own[~own["bot"]], around, end))
         details[tool["slug"]] = {
-            "history": history(own, companies, accounts),
+            "history": history(own, companies),
             "users": count_people(around),
             "security": checks.get(tool_id),
             "related": related.get(tool["slug"], []),
