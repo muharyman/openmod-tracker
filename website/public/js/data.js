@@ -109,18 +109,28 @@ export const world = () => (map ??= load('assets/world.json'));
  * `log` marks measures where a few tools have far more than the rest, so charts need a logarithmic scale.
  */
 export const MEASURES = {
-  activity: { name: 'Recent work', says: 'What people did on the repository in the last 26 weeks', value: (t) => (t.tracked ? t.activity : null), text: (v) => many(v, 'action'), log: true, colour: 'var(--m-1)' },
-  stars: { name: 'Stars', says: 'Stars on GitHub or GitLab', value: (t) => t.stars, text: (v) => many(v, 'star'), log: true, colour: 'var(--m-2)' },
-  contributors: { name: 'Contributors', says: 'People who have written a commit', value: (t) => t.contributors, text: (v) => many(v, 'contributor'), log: true, colour: 'var(--m-3)' },
-  downloads: { name: 'Installs', says: 'Package installs in the last month', value: (t) => t.downloads, text: (v) => many(v, 'install'), log: true, colour: 'var(--m-4)' },
-  security: { name: 'Security', says: 'Score of the OpenSSF Scorecard, from 0 to 10', value: (t) => t.security, text: (v) => `${v.toFixed(1)} of 10`, colour: 'var(--m-5)' },
-  shared: { name: 'Spread of work', says: 'How evenly the commits are spread over people (DDS)', value: (t) => t.shared, text: (v) => `${Math.round(v * 100)} of 100`, colour: 'var(--m-6)', extra: true },
-  maintainers: { name: 'Maintainers', says: 'People who recently looked after the tool', value: (t) => t.maintainers, text: (v) => many(v, 'maintainer'), log: true, colour: 'var(--m-7)', extra: true },
-  dependents: { name: 'Dependents', says: 'Other repositories that depend on the tool', value: (t) => t.dependents, text: (v) => many(v, 'dependent'), log: true, colour: 'var(--m-8)', extra: true },
-  forks: { name: 'Forks', says: 'Copies that people made to change the code', value: (t) => t.forks, text: (v) => many(v, 'fork'), log: true, colour: 'var(--m-9)', extra: true },
+  activity: { name: 'Recent work', says: 'What people did on the repository in the last 26 weeks', value: (t) => (t.tracked ? t.activity : null), text: (v) => many(v, 'action'), log: true, colour: 'var(--s-1)' },
+  stars: { name: 'Stars', says: 'Stars on GitHub or GitLab', value: (t) => t.stars, text: (v) => many(v, 'star'), log: true, colour: 'var(--s-2)' },
+  contributors: { name: 'Contributors', says: 'People who have written a commit', value: (t) => t.contributors, text: (v) => many(v, 'contributor'), log: true, colour: 'var(--s-3)' },
+  downloads: { name: 'Installs', says: 'Package installs in the last month', value: (t) => t.downloads, text: (v) => many(v, 'install'), log: true, colour: 'var(--s-4)' },
+  security: { name: 'Security', says: 'Score of the OpenSSF Scorecard, from 0 to 10', value: (t) => t.security, text: (v) => `${v.toFixed(1)} of 10`, colour: 'var(--s-5)' },
+  shared: { name: 'Shared work', says: 'How evenly the commits are spread over people (DDS)', value: (t) => t.shared, text: (v) => `${Math.round(v * 100)} of 100`, colour: 'var(--s-6)', extra: true },
+  maintainers: { name: 'Maintainers', says: 'People who recently looked after the tool', value: (t) => t.maintainers, text: (v) => many(v, 'maintainer'), log: true, colour: 'var(--s-7)', extra: true },
+  dependents: { name: 'Dependents', says: 'Other repositories that depend on the tool', value: (t) => t.dependents, text: (v) => many(v, 'dependent'), log: true, colour: 'var(--s-8)', extra: true },
+  forks: { name: 'Forks', says: 'Copies that people made to change the code', value: (t) => t.forks, text: (v) => many(v, 'fork'), log: true, colour: 'var(--s-9)', extra: true },
 };
 export const KEYS = Object.keys(MEASURES);
-export const written = (key, t) => { const v = MEASURES[key].value(t); return v == null ? 'No data' : MEASURES[key].text(v); };
+
+/** More numbers about a tool. They are facts for the charts and tables, and the ranking does not use them. */
+export const FACTS = {
+  carriers: { name: 'Bus factor', says: 'The fewest people who together wrote half of the commits of the past year', value: (t) => (t.tracked && t.year.commits ? t.carriers : null), text: (v) => `Bus factor ${v}`, whole: true },
+  commits: { name: 'Commits', says: 'Commits in the past year', value: (t) => (t.tracked ? t.year.commits : null), text: (v) => many(v, 'commit'), log: true },
+  people: { name: 'Active people', says: 'People who worked on the repository in the past year', value: (t) => (t.tracked ? t.people : null), text: (v) => many(v, 'active person', 'active people'), log: true },
+  organisations: { name: 'Organisations', says: 'Employers that the people around the tool name on their profile', value: (t) => t.organisations, text: (v) => many(v, 'organisation'), log: true },
+  countries: { name: 'Countries', says: 'Countries that the people around the tool name on their profile', value: (t) => t.countries, text: (v) => many(v, 'country', 'countries'), log: true },
+};
+/** Every number about a tool, whether it counts for the score or not. */
+export const ALL = { ...MEASURES, ...FACTS };
 
 /** Weights from 0 to 5, in the order of KEYS. */
 export const PRESETS = {
@@ -155,12 +165,19 @@ export const rank = (weights, tools = TOOLS) => tools
   .sort((a, b) => b.score - a.score || b.t.stars - a.t.stars)
   .map((row, i) => ({ ...row, place: i + 1 }));
 
-/** Share of tools that this tool equals or beats, or null without data. */
-const beats = (key, t) => {
-  const v = MEASURES[key].value(t);
+/** Share of tools that this tool beats, or null without data. */
+export const beats = (key, t) => {
+  const v = ALL[key].value(t);
   if (v == null) return null;
-  const known = TOOLS.map(MEASURES[key].value).filter((x) => x != null);
+  const known = TOOLS.map(ALL[key].value).filter((x) => x != null);
   return known.filter((x) => x < v).length / (known.length - 1 || 1);
+};
+/** The place of a tool among all tools with this number, as { place, of }, or null without data. */
+export const placeOf = (key, t, tools = TOOLS) => {
+  const v = ALL[key].value(t);
+  if (v == null) return null;
+  const known = tools.map(ALL[key].value).filter((x) => x != null);
+  return { place: known.filter((x) => x > v).length + 1, of: known.length };
 };
 
 // ================================================================== The security checks
@@ -237,7 +254,7 @@ const carried = (t) => {
   const { commits } = t.year, few = commits < 10 ? ' With so few commits, this says little.' : '';
   if (!t.tracked) return ['Unknown', 'We cannot follow the work on this repository.'];
   if (!commits) return ['No commits', t.contributors ? `${many(t.contributors, 'person has', 'people have')} written commits since the start, but nobody did in the past year.` : 'Nobody wrote a commit in the past year.'];
-  if (t.carriers == null) return ['Unknown', 'The commits of the past year carry no name that we can count.'];
+  if (t.carriers == null) return ['Unknown', 'Most commits of the past year carry no name that we can count.'];
   const all = `the ${num(commits)} commits of the past year`;
   if (t.carriers === 1) return ['Rests on one person', `One person wrote ${percent(t.topShare)} of ${commits === 1 ? 'the only commit of the past year' : all}.${few || ' If that person stops, most of the work may stop too.'}`];
   return [`Rests on ${t.carriers} people`, `It takes ${t.carriers} people to reach half of ${all}. The busiest wrote ${percent(t.topShare)}.${few}`];
@@ -258,7 +275,7 @@ const begin = (t) => {
 export const ANSWERS = {
   alive: { name: 'Activity', key: 'activity', about: alive },
   used: { name: 'Use', key: 'downloads', about: used, note: 'Installs also count computers that install a tool again and again.' },
-  carried: { name: 'Team', key: 'shared', about: carried },
+  carried: { name: 'Bus factor', key: 'carriers', about: carried },
   secure: { name: 'Security', key: 'security', about: secure, note: 'The OpenSSF Scorecard looks at habits, such as reviews and updates. It does not look for mistakes in the code.' },
   free: { name: 'Licence', about: free },
   begin: { name: 'Install', about: begin },

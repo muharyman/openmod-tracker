@@ -22,7 +22,7 @@ repos:
           "--skip=user_analysis/config/*.yaml",
           "--skip=inventory/*.yaml",
           "--skip=*.csv",
-          "--skip=website/public/assets/world.json",
+          "--skip=website/public/assets/*.json",
           "--ignore-words-list=doubleClick"
         ]
 

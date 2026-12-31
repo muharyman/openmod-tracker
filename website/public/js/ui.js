@@ -2,12 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-// Small helpers that every page uses: finding elements, writing numbers and dates, the tooltip, the bar with the sections.
+// Small helpers that every page uses: finding elements, writing numbers and dates, the tooltip, the list of sections.
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
 export const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** A name that may break inside a long word, such as PowerSimulations.jl, where a column is narrow. */
+export const breakable = (name) => String(name).split(/(?<=[a-z])(?=[A-Z.])|(?<=_)/).map(esc).join('<wbr>');
 export const sum = (values) => values.reduce((total, v) => total + (v || 0), 0);
 export const round = (v, digits = 1) => +v.toFixed(digits);
 
@@ -44,14 +46,31 @@ export const versus = (now, before, then = 'the year before') => {
 /** "a, b and c". */
 export const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
-/** A part of a page: its name and a note in the side column, and what it shows on the stage. */
+/** A part of a page: its name with a note in the side column, and what it shows on the stage next to it. */
 export const part = (id, name, note, content, cls = '') => `<section class="part ${cls}" id="s-${id}"><header><div><h2>${name}</h2>${note}</div></header><div class="body">${content}</div></section>`;
 
-const pen = document.createElement('canvas').getContext('2d');
-/** How wide a name on a chart is, in pixels at the given size. */
-export const textWidth = (text, size) => { pen.font = `600 ${size}px "Plus Jakarta Sans", system-ui, sans-serif`; return pen.measureText(text).width; };
+/** "Name\nsecond line" as a tooltip, with the first line in bold. */
+export const lines = (text) => { const [first, ...more] = text.split('\n'); return `<b>${esc(first)}</b>${more.map((line) => `<br>${esc(line)}`).join('')}`; };
+
+const pen = document.createElement('canvas').getContext('2d'), FONT = getComputedStyle(document.body).fontFamily;
+/** How wide a word on a chart is, in pixels at the given size. */
+export const textWidth = (text, size, weight = 500) => { pen.font = `${weight} ${size}px ${FONT}`; return pen.measureText(text).width; };
 
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** The button in the head that turns the page dark and back. The choice holds for every page of the site that is open. */
+export const theme = () => {
+  const root = document.documentElement, button = $('#mode'), dark = () => root.dataset.mode === 'dark';
+  const draw = (on) => { if (on) root.dataset.mode = 'dark'; else delete root.dataset.mode; button.setAttribute('aria-pressed', on); };
+  const read = () => { try { draw(localStorage.getItem('mode') === 'dark'); } catch { /* It stays as it is. */ } };
+  button.addEventListener('click', () => {
+    draw(!dark());
+    try { if (dark()) localStorage.setItem('mode', 'dark'); else localStorage.removeItem('mode'); } catch { /* The choice lasts until the page closes. */ }
+  });
+  addEventListener('storage', read);
+  addEventListener('pageshow', read); // On the way back, a browser may show the page as somebody left it.
+  draw(dark());
+};
 
 const tip = $('#tip');
 /** Show a tooltip next to the pointer, or above an element that has the keyboard focus. */
@@ -71,11 +90,12 @@ addEventListener('pointerdown', (e) => { finger = e.pointerType === 'touch'; hid
 addEventListener('scroll', hideTip, { passive: true });
 
 /**
- * Explain what the pointer is on: `read` gets the event and returns markup, or nothing.
+ * Explain what the pointer is on: `read` gets the event and returns markup, or nothing. A drawing inside `root` may
+ * explain itself; its words then stay.
  * A finger leaves as soon as it lifts, so what it touched stays explained until the next touch or until the page scrolls.
  */
 export const explain = (root, read, leave = () => {}) => {
-  const on = (e) => { const html = read(e); if (html) showTip(e, html); else hideTip(); };
+  const on = (e) => { const html = read(e); if (html) { e.told = true; showTip(e, html); } else if (!e.told) hideTip(); };
   root.addEventListener('pointermove', on);
   root.addEventListener('pointerdown', on);
   root.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') { leave(); hideTip(); } });
@@ -102,11 +122,13 @@ export const tips = (root, selector, html) => {
   root.addEventListener('focusout', hideTip);
 };
 
-// ================================================================== The bar with the sections
+// ================================================================== The list of sections
 
-// The bar below the head of a long page. It says what the page is about, jumps to a section and marks the one in view.
+// Every long page has a bar below the head that stays in sight. It names the page on the left and then its sections,
+// jumps to them and marks the one in view.
 
-export const jumpBar = (name) => `<nav class="jump" aria-label="On this page"><b>${name}</b><div id="jump"></div></nav>`;
+/** The bar. `left` is the name of the page or, with another `cls` than "titled", what a small screen can do without. */
+export const contents = (left, cls = 'titled') => `<div class="jump ${cls}"><div class="now">${left}</div><nav id="jump" aria-label="On this page"></nav></div>`;
 
 /** Bring the bar to life. `went` hears the name of the section that someone jumps to. */
 export const jumps = (root, went = null) => {
@@ -115,7 +137,7 @@ export const jumps = (root, went = null) => {
   const mark = (id) => $$('button', bar).forEach((b) => {
     const here = b.dataset.to === id;
     b.classList.toggle('here', here);
-    if (here && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: b.offsetLeft - 40 });
+    if (here && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: b.offsetLeft - bar.offsetLeft - 40 });
   });
   bar.addEventListener('click', (e) => {
     const { to } = e.target.closest('button')?.dataset ?? {};

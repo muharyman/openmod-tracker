@@ -3,31 +3,25 @@
 // SPDX-License-Identifier: MIT
 
 // Everything that is drawn on more than one page: charts, the city, the map, and the lists of people.
-// Each function returns markup; `watch` adds the tooltips to all charts at once.
+// Each function returns markup; `watch` draws the charts over time and adds the tooltips to all charts at once.
 
-import { $, $$, addMonths, esc, explain, many, monthShort, num, percent, round, sum, textWidth } from './ui.js';
-import { MEASURES, TOOLS } from './data.js';
+import { $$, addMonths, esc, explain, lines as readable, many, monthShort, num, percent, round, sum, textWidth, tips } from './ui.js';
+import { ALL, TOOLS } from './data.js';
+import { overTime, readTime } from './plots.js';
 
 /** The four kinds of work, in fixed order and colour. Comments and reviews count as one kind. */
 export const KINDS = [
-  { key: 'commits', name: 'Commits', colour: 'var(--m-1)' },
-  { key: 'pulls', name: 'Pull requests', colour: 'var(--m-2)' },
-  { key: 'issues', name: 'Issues', colour: 'var(--m-4)' },
-  { key: 'talk', name: 'Comments and reviews', colour: 'var(--m-5)' },
+  { key: 'commits', name: 'Commits', colour: 'var(--k-1)' },
+  { key: 'pulls', name: 'Pull requests', colour: 'var(--k-2)' },
+  { key: 'issues', name: 'Issues', colour: 'var(--k-3)' },
+  { key: 'talk', name: 'Comments and reviews', colour: 'var(--k-4)' },
 ];
 
-export const legend = (items) => `<ul class="legend">${items.map(({ name, colour }) => `<li><i style="background:${colour}"></i>${name}</li>`).join('')}</ul>`;
+export const legend = (items) => `<ul class="legend">${items.map(({ name, colour, cls = '' }) => `<li><i class="${cls}" style="background:${colour}"></i>${name}</li>`).join('')}</ul>`;
 
 /** A choice between a few views. Each button carries `data-<what>`. */
 export const choice = (what, label, items, now) => `<div class="seg" role="group" aria-label="${label}">${Object.entries(items).map(([k, name]) => `<button type="button" data-${what}="${k}" aria-pressed="${k === now}">${name}</button>`).join('')}</div>`;
 export const press = (root, what, now) => root.querySelectorAll(`[data-${what}]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[what] === now));
-
-/** A filled wave through the values, each in the middle of its share of the width. It fills the width it gets. */
-export const area = (values, { width = 600, height = 180, top = Math.max(1, ...values) } = {}) => {
-  const p = values.map((v, i) => [((i + .5) / values.length) * width, height - 2 - (v / top) * (height - 10)]);
-  const d = p.reduce((path, [x, y], i) => { if (!i) return `M-9 ${round(y)}H${round(x)}`; const [a, b] = p[i - 1], m = round((a + x) / 2); return `${path}C${m} ${round(b)} ${m} ${round(y)} ${round(x)} ${round(y)}`; }, '');
-  return `<svg class="area" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}H${width + 9}V${height}H-9Z"/></svg>`;
-};
 
 /** The 26 windows of a tower in one row: two weeks each, lit when people worked on the tool. */
 export const lights = (t) => {
@@ -36,41 +30,34 @@ export const lights = (t) => {
   return `<svg class="lights" viewBox="0 0 180 12" width="180" height="12" aria-hidden="true"><path class="off" d="${off}"/><path class="on" d="${on}"/></svg>`;
 };
 
-// ------------------------------------------------------------------ Bars over time
+// ------------------------------------------------------------------ Charts over time
 
 let made = 0;
 const drawn = new Map();
-/** Drop the data behind the tooltips when a page goes away. */
+/** Drop what the charts show when a page goes away. */
 export const forget = () => drawn.clear();
 
 /**
- * Bars for a series of values, such as one per month.
+ * A chart for a series of values, such as one per month. `watch` draws it once it is on the page.
  *
- * `label(i)` and `text(v)` write the tooltip. `marks` lists the bars that get a label below, as [index, name].
- * `part` marks the last bar as not yet complete. `top` sets a scale that several charts share.
+ * `label(i)` and `text(v)` write the tooltip. `marks` lists the columns that get a label below, as [index, name].
+ * `part` marks the last column, or the ones in the list, as not yet complete. `top` sets a scale that several charts share.
  */
-export const bars = (values, { label, text, says, marks = [], tall = 120, top = Math.max(1, ...values), part = false, colour = 'var(--m-1)' }) => {
-  const id = `chart-${made += 1}`, n = values.length, gap = n > 90 ? .1 : n > 40 ? .16 : .2;
-  drawn.set(id, { values, label, text });
-  const bar = (v, i) => (v ? `M${round(i + gap / 2, 2)} 100V${round(100 - Math.max(1.4, (v / top) * 98), 2)}h${round(1 - gap, 2)}V100z` : '');
-  const all = values.map(bar), last = part ? all.pop() : '';
-  return `<div class="bars" id="${id}" role="img" aria-label="${esc(says)}" style="--c:${colour}"><svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" style="height:${tall}px" aria-hidden="true"><rect class="hover" width="1" height="100" hidden/><path class="fill" d="${all.join('')}"/><path class="fill part" d="${last}"/></svg>${marks.length ? `<div class="when" aria-hidden="true">${marks.map(([i, name]) => `<span style="left:${round(((i + .5) / n) * 100)}%" class="${i < n * .08 ? 'start' : i > n * .95 - 1 ? 'end' : ''}">${name}</span>`).join('')}</div>` : ''}</div>`;
+export const bars = (values, { label, text, says, axis = '', marks = [], tall = null, top = null, part = false, written = false, colour, pale }) => {
+  const id = `chart-${made += 1}`;
+  drawn.set(id, { values, label, text, axis, marks, top, written, colour, pale, part: Array.isArray(part) ? part : part ? [values.length - 1] : [] });
+  return `<div class="time" id="${id}" role="img" aria-label="${esc(says)}" ${tall ? `style="height:${tall}px"` : ''}></div>`;
 };
+const paint = (root) => $$('.time', root).forEach((host) => {
+  const chart = drawn.get(host.id), size = `${host.clientWidth} ${host.clientHeight}`;
+  if (chart && host.dataset.size !== size) { host.dataset.size = size; overTime(host, chart); }
+});
+
 /** Labels below monthly bars: months for one year, years for more. */
 export const monthMarks = (start, n) => {
   const all = Array.from({ length: n }, (_, i) => [i, addMonths(start, i)]);
   if (n <= 14) return all.filter(([i]) => (n - 1 - i) % 3 === 0).map(([i, m]) => [i, monthShort(m)]);
-  const years = all.filter(([, m]) => m.endsWith('-01')), step = Math.ceil(years.length / 6);
-  return years.filter((_, j) => (years.length - 1 - j) % step === 0).map(([i, m]) => [i, m.slice(0, 4)]);
-};
-
-const readBars = (e) => {
-  const box = e.target.closest('.bars'), chart = box && drawn.get(box.id);
-  if (!chart) return null;
-  const b = box.firstElementChild.getBoundingClientRect(), n = chart.values.length, i = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - b.x) / b.width) * n))), hover = box.querySelector('.hover');
-  hover.removeAttribute('hidden');
-  hover.setAttribute('x', i);
-  return `<b>${chart.label(i)}</b><br>${chart.text(chart.values[i])}`;
+  return all.filter(([, m]) => m.endsWith('-01')).map(([i, m]) => [i, m.slice(0, 4)]);
 };
 
 // ------------------------------------------------------------------ Horizontal bars
@@ -85,55 +72,57 @@ export const rows = (items, { text = (r) => num(r.value), kinds = null, top = nu
   return `<ol class="hbars ${cls}">${items.map((r) => `<li ${tip(r) ? `data-tip="${esc(tip(r))}"` : ''}><span>${r.href ? `<a href="${r.href}">${esc(r.name)}</a>` : esc(r.name)}</span><span class="run">${(r.values ?? [r.value]).map((v, i) => (v ? `<i style="width:${round((v / most) * 100, 2)}%${kinds ? `;background:${kinds[i].colour}` : ''}"></i>` : '')).join('')}</span><b>${text(r)}</b></li>`).join('')}</ol>`;
 };
 
-/** Two spreads side by side as shares: this tool next to all tools. */
-export const spread = (mine, all, names) => {
+/** Two spreads side by side as shares: this tool next to all tools. `up` and `along` name the axes. */
+export const spread = (mine, all, names, { up, along }) => {
   const share = (s) => s.bins.map((v) => v / s.n), a = share(mine), b = share(all), top = Math.max(...a, ...b);
-  return `<div class="spread">${names.map((name, i) => `<div data-tip="${esc(`${name}\nThis tool: ${percent(a[i])}\nAll tools: ${percent(b[i])}`)}"><span class="pair"><i class="mine" style="height:${round((a[i] / top) * 100)}%"></i><i class="all" style="height:${round((b[i] / top) * 100)}%"></i></span><small>${name}</small></div>`).join('')}</div>`;
+  const one = (cls, v) => `<i class="${cls}" style="height:${round((v / top) * 100)}%"><b>${percent(v)}</b></i>`;
+  return `<div class="spread"><p>${up}</p><div class="bins">${names.map((name, i) => `<div data-tip="${esc(`${name}\nThis tool: ${percent(a[i])}\nAll tools: ${percent(b[i])}`)}"><span class="twin">${one('mine', a[i])}${one('all', b[i])}</span><small>${name}</small></div>`).join('')}</div><p class="along">${along}</p></div>`;
 };
 
 // ------------------------------------------------------------------ All tools on one line
 
-const lines = Object.fromEntries(Object.entries(MEASURES).map(([key, m]) => {
+const sorted = Object.fromEntries(Object.entries(ALL).map(([key, m]) => {
   const all = TOOLS.map((t) => ({ t, v: m.value(t) })).filter((p) => p.v != null).sort((a, b) => a.v - b.v), most = all.at(-1), f = m.log ? Math.log1p : (v) => v;
   return [key, all.map((p) => ({ ...p, at: (f(p.v) / (f(most.v) || 1)) * 100 }))];
 }));
 
 /**
- * One thin tick per tool on one measure, from the least to the most. `mine` lists the tools to point out,
+ * One thin tick per tool on one number, from the least to the most. `mine` lists the tools to point out,
  * each with a colour and, if `named`, with its value on top. `ends` writes the least and the most below the line.
  */
 export const strip = (key, mine, { named = false, ends = true } = {}) => {
-  const m = MEASURES[key], all = lines[key], most = all.at(-1), marks = mine.map(({ t, colour }) => ({ t, colour, p: all.find((p) => p.t === t) })).filter(({ p }) => p);
+  const m = ALL[key], all = sorted[key], most = all.at(-1), marks = mine.map(({ t, colour }) => ({ t, colour, p: all.find((p) => p.t === t) })).filter(({ p }) => p);
   if (!all.length) return '';
-  return `<div class="strip" data-strip="${key}"><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${all.map((p) => `M${round(p.at, 2)} 0V10`).join('')}"/></svg>${marks.map(({ colour, p }) => `<b style="left:${round(p.at, 2)}%;--c:${colour}" class="${p.at < 14 ? 'start' : p.at > 82 ? 'end' : ''}">${named ? `<span>${m.text(p.v)}</span>` : ''}</b>`).join('')}${ends ? `<p><span>${m.name}: ${m.text(all[0].v)}</span><span>${marks.some(({ p }) => p === most) && named ? 'the most of all' : `${esc(most.t.name)}: ${m.text(most.v)}`}</span></p>` : ''}</div>`;
+  return `<div class="strip" data-strip="${key}"><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${all.map((p) => `M${round(p.at, 2)} 0V10`).join('')}"/></svg>${marks.map(({ colour, p }) => `<b style="left:${round(p.at, 2)}%;--c:${colour}" class="${p.at < 14 ? 'start' : p.at > 82 ? 'end' : ''}">${named ? `<span>${m.text(p.v)}</span>` : ''}</b>`).join('')}${ends ? `<p><span>Lowest: ${m.text(all[0].v).replace(/^Bus factor /, '')}</span><span>${marks.some(({ p }) => p === most) && named ? 'Highest of all tools' : `Highest: ${esc(most.t.name)}, ${m.text(most.v).replace(/^Bus factor /, '')}`}</span></p>` : ''}</div>`;
 };
 const readStrip = (e) => {
   const box = e.target.closest('.strip');
   if (!box) return null;
   const { key = box.dataset.strip } = {}, b = box.firstElementChild.getBoundingClientRect(), at = ((e.clientX - b.x) / b.width) * 100;
   if (e.clientY > b.bottom + 4) return null;
-  const near = lines[key].reduce((m, p) => (Math.abs(p.at - at) < Math.abs(m.at - at) ? p : m));
-  return `<b>${esc(near.t.name)}</b><br>${MEASURES[key].text(near.v)}`;
+  const near = sorted[key].reduce((m, p) => (Math.abs(p.at - at) < Math.abs(m.at - at) ? p : m));
+  return `<b>${esc(near.t.name)}</b><br>${ALL[key].text(near.v)}`;
 };
 
-// ------------------------------------------------------------------ Tooltips
+// ------------------------------------------------------------------ Tooltips, and the drawing of the charts over time
 
 /** Elements with `data-tip` show its lines, the first one in bold. */
-const readLines = (e) => {
-  const el = e.target.closest('[data-tip]');
-  if (!el) return null;
-  const [head, ...more] = el.dataset.tip.split('\n');
-  return `<b>${esc(head)}</b>${more.map((line) => `<br>${esc(line)}`).join('')}`;
-};
+const readLines = (e) => { const el = e.target.closest('[data-tip]'); return el && readable(el.dataset.tip); };
 
 /**
- * One tooltip for every chart inside `root`. Extra readers get the event and return markup, or nothing.
- * They hear about every move, also when the pointer leaves, so that they can take away what they marked.
+ * Draw the charts over time inside `root`, now and whenever new ones come or the size changes, and give one tooltip to
+ * every chart. Extra readers get the event and return markup, or nothing. They hear about every move, also when the
+ * pointer leaves, so that they can take away what they marked.
  */
 export const watch = (root, ...extra) => {
-  const clear = () => root.querySelectorAll('.bars .hover:not([hidden])').forEach((r) => r.setAttribute('hidden', ''));
-  const read = (e) => { clear(); return [readBars, readStrip, readLines, ...extra].map((reader) => reader(e)).find(Boolean); };
+  const clear = () => root.querySelectorAll('.time .hover:not([hidden])').forEach((r) => r.setAttribute('hidden', ''));
+  const read = (e) => { clear(); return [readTime, readStrip, readLines, ...extra].map((reader) => reader(e)).find(Boolean); };
   explain(root, read, () => read({ target: root }));
+  tips(root, 'a[data-tip], button[data-tip]', (el) => readable(el.dataset.tip));
+  const again = () => paint(root);
+  new MutationObserver(again).observe(root, { childList: true, subtree: true });
+  new ResizeObserver(again).observe(root);
+  again();
 };
 
 // ================================================================== The city
@@ -178,7 +167,7 @@ const ruler = (x, y, k, steps) => {
   return `<g class="ruler"><path d="M${f(x)} ${f(y)}V${up(steps.at(-1))}M${f(x)} ${f(y)}h8${steps.map((s) => `M${f(x)} ${up(s)}h8`).join('')}"/>${steps.map((s, i) => `<text x="${f(x + 14)}" y="${up(s)}" dy=".35em">${s.toLocaleString('en-GB')}${i === steps.length - 1 ? ' stars' : ''}</text>`).join('')}</g>`;
 };
 
-/** One tower. `k` scales its height, `lights` decides from which height on windows are drawn. */
+/** One tower. `k` scales its height, `minimum` is the height from which on windows are drawn. */
 export const tower = (t, x, y, w, k, { shadow = true, minimum = w * 2.1 } = {}) => {
   const h = height(t) * k;
   return (shadow ? `<path class="sh" d="M${f(x)} ${f(y + w / 2)}L${f(x + w)} ${f(y)}l${f(w * .55)} ${f(w * .275)}L${f(x + w * .55)} ${f(y + w * .775)}Z"/>` : '')
@@ -232,7 +221,7 @@ export const street = (tools, { w = 11, step = 28, k = 2.7, names = 4 } = {}) =>
 
 // ================================================================== The map
 
-// A world map with a tower on every country. It uses the Equal Earth projection, which keeps the true size of
+// A world map with a circle on every country. It uses the Equal Earth projection, which keeps the true size of
 // each continent and which the United Nations endorsed in 2026. It shows no borders, only land.
 
 const [A1, A2, A3, A4] = [1.340264, -.081106, .000893, .003796];
@@ -253,50 +242,48 @@ const outline = (land) => land.map((ring) => {
   return `${d}Z`;
 }).join('');
 
-export const RATIO = 956 / 440; // How much wider the map is than high, about.
+export const RATIO = 956 / 440; // How much wider the map is than high.
 
 /**
- * Draw the map. `people` maps country codes to numbers. `high` is the height of the tallest tower,
- * `names` the number of countries that may get a label, and `across` how many pixels the map is wide on
+ * Draw the map. `people` maps country codes to numbers, which the areas of the circles show. `big` is the radius of the
+ * largest circle, `names` the number of countries that may get a label, and `across` how many pixels the map is wide on
  * the screen, so that the labels are always small text. On a phone they come without their numbers.
  *
- * `near(event)` points out the tower next to the pointer and returns what it stands for. An event outside
- * of the map, or too far from every tower, takes the mark away.
+ * `near(event)` points out the circle next to the pointer and returns what it stands for. An event outside
+ * of the map, or too far from every circle, takes the mark away.
  */
-export const worldMap = ({ land, countries }, people, { high = 130, names = 9, across = 1000 } = {}) => {
-  const phone = across < 560, wide = phone ? 6 : 3.5, size = round((11.5 * 956) / across);
-  const rows = Object.entries(people).filter(([code]) => countries[code]).map(([code, n]) => { const [name, lon, lat] = countries[code], [x, y] = project(lon, lat); return { code, name, n, x, y }; });
-  const top = Math.max(...rows.map((r) => r.n), 1), h = (r) => 1.5 + (r.n / top) * high;
-  const taken = [];
-  /** A name stands next to its tower, where it covers no other name and no other tower. */
+export const worldMap = ({ land, countries }, people, { big = 34, names = 14, across = 1000 } = {}) => {
+  const phone = across < 560, size = round((11.5 * 956) / across), h = size * 1.15;
+  const rows = Object.entries(people).filter(([code]) => countries[code]).map(([code, n]) => { const [name, lon, lat] = countries[code], [x, y] = project(lon, lat); return { code, name, n, x, y }; }).sort((a, b) => b.n - a.n);
+  const top = Math.max(...rows.map((r) => r.n), 1), radius = (r) => Math.max(phone ? 3.5 : 2.2, Math.sqrt(r.n / top) * big), taken = [];
+  const leftOf = (x, way, w) => (way === 'start' ? x : way === 'end' ? x - w : x - w / 2);
+  /** A name stands next to its circle, where it covers no other name and no larger circle. */
   const label = (r) => {
-    const n = phone ? '' : ` ${r.n.toLocaleString('en-GB')}`, w = textWidth(r.name + n, size) + 4;
-    const roof = r.y - h(r) + size * .35, spots = [roof, roof - size * .7, ...Array.from({ length: Math.floor(h(r) / 3) }, (_, i) => roof + 3 * (i + 1))].flatMap((y) => [[r.x + wide + 5, y, 'start'], [r.x - wide - 5, y, 'end']]);
-    const spot = spots.find(([x, y, a]) => { const left = a === 'start' ? x : x - w; return left > 26 && left + w < 974 && !taken.some((b) => left < b.x + b.w && left + w > b.x && Math.abs(y - b.y) < size * 1.15) && !rows.some((o) => o !== r && o.x > left - 4 && o.x < left + w + 4 && y > o.y - h(o) - 4 && y - size < o.y + 2); });
+    const n = phone ? '' : ` ${num(r.n)}`, w = textWidth(r.name + n, size, 600) + 4, a = radius(r) + 3, d = a * .75, mid = size * .35;
+    const spots = [[r.x + a, r.y + mid, 'start'], [r.x - a, r.y + mid, 'end'], [r.x, r.y - a - 1, 'middle'], [r.x, r.y + a + size * .8, 'middle'], [r.x + d, r.y - d, 'start'], [r.x + d, r.y + d + size * .7, 'start'], [r.x - d, r.y - d, 'end'], [r.x - d, r.y + d + size * .7, 'end']];
+    const covers = (left, y) => taken.some((b) => left < b.x + b.w && left + w > b.x && Math.abs(y - b.y) < h) || rows.some((o) => { const q = radius(o); return o !== r && q > 5 && o.x + q > left && o.x - q < left + w && o.y + q > y - size * .8 && o.y - q < y + 2; });
+    const spot = spots.find(([x, y, way]) => { const left = leftOf(x, way, w); return left > 26 && left + w < 974 && !covers(left, y); });
     if (!spot) return '';
-    taken.push({ x: spot[2] === 'start' ? spot[0] : spot[0] - w, y: spot[1], w });
+    taken.push({ x: leftOf(spot[0], spot[2], w), y: spot[1], w });
     return `<text data-country="${r.code}" x="${round(spot[0])}" y="${round(spot[1])}" text-anchor="${spot[2]}">${esc(r.name)}<tspan>${n}</tspan></text>`;
   };
-  const lift = Math.min(8, ...rows.map((r) => r.y - h(r) - size)); // Room above the map for the highest towers.
-  const labels = [...rows].sort((a, b) => b.n - a.n).slice(0, phone ? 5 : names).map(label).join('');
-  let shown = null, drawn = null; // The country that the map points out, and the drawing it is in.
+  const labels = rows.slice(0, phone ? 6 : names).map(label).join('');
+  let shown = null, drawing = null; // The country that the map points out, and the drawing it is in.
   return {
     rows,
-    markup: `<svg class="world" viewBox="22 ${round(lift)} 956 ${round(448 - lift)}" style="--size:${size}px" role="img" aria-label="People per country. ${esc([...rows].sort((a, b) => b.n - a.n).slice(0, 8).map((r) => `${r.name} ${r.n}`).join(', '))}."><path class="land" d="${outline(land)}"/><ellipse class="ring" rx="${wide * 2.6}" ry="${wide * 1.3}" hidden/>${[...rows].sort((a, b) => a.y - b.y).map((r) => `<g class="tower py here" data-country="${r.code}">${box(r.x, r.y, wide, h(r))}</g>`).join('')}${labels}</svg>`,
+    markup: `<svg class="world" viewBox="22 8 956 440" style="--size:${size}px" role="img" aria-label="People per country. ${esc(rows.slice(0, 8).map((r) => `${r.name} ${r.n}`).join(', '))}."><path class="land" d="${outline(land)}"/>${rows.map((r) => `<circle data-country="${r.code}" cx="${round(r.x)}" cy="${round(r.y)}" r="${round(radius(r))}"/>`).join('')}${labels}</svg>`,
     near: (event) => {
       const svg = event.target.closest('.world');
-      let best = null, least = 24;
+      let best = null, least = 14;
       if (svg) {
         const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
-        for (const r of rows) { const d = Math.hypot(r.x - x, Math.max(0, r.y - h(r) - y, y - r.y)); if (d < least) { least = d; best = r; } }
+        for (const r of rows) { const d = Math.hypot(r.x - x, r.y - y), out = d < radius(r) ? d / 100 : d - radius(r) + 1; if (out < least) { least = out; best = r; } }
       }
       if (best !== shown) {
-        const world = svg ?? drawn, ring = $('.ring', world);
-        drawn = world; shown = best;
+        const world = svg ?? drawing;
+        drawing = world; shown = best;
         world.classList.toggle('points', !!best);
         $$('[data-country]', world).forEach((el) => el.classList.toggle('near', el.dataset.country === best?.code));
-        ring.toggleAttribute('hidden', !best);
-        if (best) { ring.setAttribute('cx', best.x); ring.setAttribute('cy', best.y); }
       }
       return best && `<b>${esc(best.name)}</b><br>${many(best.n, 'person', 'people')}`;
     },
@@ -321,7 +308,7 @@ const MOST = 10;
 export const lists = (u, { countries }, note = '') => {
   const kinds = Object.keys(TYPES).filter((k) => u.types[k]).sort((a, b) => u.types[b] - u.types[a]), places = Object.entries(u.countries).sort((a, b) => b[1] - a[1]);
   const list = (items) => rows(items.map(([name, value]) => ({ name, value })));
-  return `<div class="three-up"><div><h3>Sector</h3>${list(kinds.map((k) => [TYPES[k], u.types[k]]))}${u.types.unknown ? `<p class="note">${kinds.length ? `Unknown for ${num(u.types.unknown)} more.` : 'Unknown.'} ${note}</p>` : ''}</div>
-  <div>${places.length ? `<h3>Country</h3>${list(places.slice(0, MOST).map(([code, n]) => [countries[code]?.[0] ?? code, n]))}${places.length > MOST ? `<p class="note">and ${many(places.length - MOST, 'more country', 'more countries')}</p>` : ''}` : ''}</div>
-  <div>${u.organisations.length ? `<h3>Employer</h3>${list(u.organisations.slice(0, MOST))}` : ''}</div></div>`;
+  return `<div class="three-up"><div class="cell"><h3>Sector</h3><p class="def">Number of people</p>${list(kinds.map((k) => [TYPES[k], u.types[k]]))}${u.types.unknown ? `<p class="note">${kinds.length ? `Unknown for ${num(u.types.unknown)} more.` : 'Unknown.'} ${note}</p>` : ''}</div>
+  ${places.length ? `<div class="cell"><h3>Country</h3><p class="def">Number of people</p>${list(places.slice(0, MOST).map(([code, n]) => [countries[code]?.[0] ?? code, n]))}${places.length > MOST ? `<p class="note">and ${many(places.length - MOST, 'more country', 'more countries')}</p>` : ''}</div>` : ''}
+  ${u.organisations.length ? `<div class="cell"><h3>Employer</h3><p class="def">Number of people</p>${list(u.organisations.slice(0, MOST))}</div>` : ''}</div>`;
 };

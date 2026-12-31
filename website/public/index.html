@@ -9,46 +9,63 @@ SPDX-License-Identifier: MIT
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>openmod-tracker</title>
-<meta name="description" content="Compare open source tools for energy system modelling: who uses them, who looks after them, and how healthy they are.">
+<meta name="description" content="Compare open source tools for energy system modelling: who uses them, who develops them, and how the ecosystem grows.">
+<meta name="robots" content="noindex"><!-- For the review only. -->
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <script>
-  // Before the first paint, so that the page does not flash. The site is white until the reader chooses the dark theme.
-  try { if (localStorage.getItem('mode') === 'dark') document.documentElement.dataset.mode = 'dark'; } catch {}
+  // Before the first paint, so that the page does not flash. The site is light until the reader chooses the dark theme.
+  (() => {
+    const root = document.documentElement;
+    try { if (localStorage.getItem('mode') === 'dark') root.dataset.mode = 'dark'; } catch { /* Then it stays light. */ }
+    // For the review only: ?b-teal is design B in teal. Without a design, one chooses here. The page for choosing shows each
+    // design small, in the colour that is chosen there.
+    const [, design = '', colour = location.hash.slice(1)] = location.search.match(/^\?([abc])-(blue|teal|red)\b/) ?? [];
+    Object.assign(root.dataset, { design, colour: frameElement ? parent.document.documentElement.dataset.colour : colour });
+    root.classList.toggle('small', !!frameElement);
+  })();
 </script>
-<link rel="preload" href="fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-page="home">
+<body>
 <a class="skip" href="#main">Skip to content</a>
+<!-- For the review only. -->
+<div class="review" role="region" aria-label="Review"><b></b><span></span><a href="./">Change design</a><button type="button" id="partners" aria-pressed="false" hidden>Add 3 partner tools</button><small>This bar is not part of the design.</small></div>
+<script type="module" src="js/review.js"></script>
 <header class="site">
+  <!-- The brand: this mark and name, the ten colours at the top of style.css, and the credits in the footer. -->
   <a class="brand" href="#home" aria-label="openmod-tracker, home">
-    <svg viewBox="0 0 34 36" width="24" height="26" aria-hidden="true"><path class="k1" d="M2 15v13l8 4V19zM18 9v23l8 4V13z"/><path class="k2" d="M18 15v13l-8 4V19zM34 9v23l-8 4V13z"/><path class="k3" d="M10 11l8 4-8 4-8-4zM26 5l8 4-8 4-8-4z"/></svg>
+    <svg viewBox="0 0 34 36" width="26" height="28" aria-hidden="true"><path class="k1" d="M2 15v13l8 4V19zM18 9v23l8 4V13z"/><path class="k2" d="M18 15v13l-8 4V19zM34 9v23l-8 4V13z"/><path class="k3" d="M10 11l8 4-8 4-8-4zM26 5l8 4-8 4-8-4z"/></svg>
     <span>openmod-tracker</span>
   </a>
-  <nav aria-label="Main">
-    <a href="#tools">Tools</a><a href="#compare">Compare</a><a href="#ecosystem">Ecosystem</a><a href="#method">Method</a>
-  </nav>
+  <nav aria-label="Main" id="pages"><a href="#tools">Tools</a><a href="#compare">Compare</a><a href="#ecosystem">Ecosystem</a><a href="#features">Features</a><a href="#method">Method</a><a href="#corner">Creative corner</a></nav>
   <div class="find" role="search">
     <label class="vh" for="find">Find a tool</label>
-    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
     <input id="find" type="search" placeholder="Find a tool" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="find-list" aria-autocomplete="list">
     <kbd aria-hidden="true">/</kbd>
     <ul id="find-list" class="found" role="listbox" aria-label="Tools" hidden></ul>
   </div>
-  <button type="button" class="mode" id="mode" aria-label="Dark theme" aria-pressed="false" title="Dark theme"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="moon" d="M13.6 9.7A5.9 5.9 0 1 1 6.3 2.4a4.7 4.7 0 0 0 7.3 7.3z"/><path class="sun" d="M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.2 3.2l.9.9M11.9 11.9l.9.9M3.2 12.8l.9-.9M11.9 4.1l.9-.9"/></svg></button>
+  <button type="button" class="square" id="mode" aria-label="Dark theme" aria-pressed="false" title="Dark theme"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path class="moon" d="M13.6 9.7A5.9 5.9 0 1 1 6.3 2.4a4.7 4.7 0 0 0 7.3 7.3z"/><path class="sun" d="M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 1.2v1.3M8 13.5v1.3M1.2 8h1.3M13.5 8h1.3M3.2 3.2l.9.9M11.9 11.9l.9.9M3.2 12.8l.9-.9M11.9 4.1l.9-.9"/></svg></button>
+  <button type="button" class="square" id="menu" aria-label="Pages" aria-expanded="false" aria-controls="pages"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4.5h12M2 8h12M2 11.5h12"/></svg></button>
 </header>
 <main id="main" tabindex="-1"><p class="wait">Loading the tools…</p></main>
-<footer class="site red" hidden><a href="https://openenergytransition.org/"><img src="assets/oet.svg" alt="Open Energy Transition" width="146" height="44"></a>
-<div>
-  <p>Built by Open Energy Transition with support by <a href="https://www.breakthroughenergy.org/">Breakthrough Energy GRIDS</a>. The <a href="https://github.com/open-energy-transition/openmod-tracker">source code is on GitHub</a>.</p>
-  <p>© Open Energy Transition gGmbH. The content is licensed under <a href="https://creativecommons.org/licenses/by/4.0/deed.en">CC BY 4.0</a>, the source code under the <a href="https://opensource.org/license/mit">MIT licence</a>.</p>
-  <p>This website is for information only and is not professional advice. It is not affiliated with, or endorsed by, the <a href="https://openmod-initiative.org/">Open Energy Modelling Initiative</a>.</p>
-</div></footer>
+<footer class="site" hidden>
+  <div class="about"><b>openmod-tracker</b><p>Public numbers about open source tools for energy system modelling, collected once a month.</p></div>
+  <div class="cols">
+    <div><h2>Explore</h2><ul><li><a href="#tools">Tools</a></li><li><a href="#compare">Compare</a></li><li><a href="#ecosystem">Ecosystem</a></li><li><a href="#features">Features</a></li></ul></div>
+    <div><h2>Project</h2><ul><li><a href="#method">Method</a></li><li><a href="#method-help">Add or correct a tool</a></li><li><a href="https://github.com/open-energy-transition/openmod-tracker">Source code on GitHub</a></li></ul></div>
+    <div><h2>Data</h2><ul><li><a href="https://github.com/open-energy-transition/openmod-tracker/blob/main/inventory/output/stats.csv">Numbers per tool, CSV</a></li><li>Content under <a href="https://creativecommons.org/licenses/by/4.0/deed.en">CC BY 4.0</a></li><li>Code under the <a href="https://opensource.org/license/mit">MIT licence</a></li></ul></div>
+  </div>
+  <p class="credits">Built by <a href="https://openenergytransition.org/">Open Energy Transition</a>, with support by <a href="https://www.breakthroughenergy.org/">Breakthrough Energy GRIDS</a>. For information only, not professional advice. Not affiliated with, or endorsed by, the <a href="https://openmod-initiative.org/">Open Energy Modelling Initiative</a>.</p>
+</footer>
 <div id="tray" role="region" aria-label="Tools to compare" hidden></div>
+<div id="pop" popover="manual" role="dialog"></div>
 <div id="tip" role="tooltip" hidden></div>
 <script type="module">
+  // The charts measure their words, so the typeface comes first. Without it they use the one of the system.
   // Loaded this way, a failed download ends in a message and not in an empty page.
-  import('./js/app.js').then(({ start }) => start()).catch((error) => {
+  // For the review only: without a design, review.js shows the page where one chooses.
+  if (document.documentElement.dataset.design) Promise.all([import('./js/app.js'), document.fonts.load('500 12px Figtree').catch(() => null)]).then(([{ start }]) => start()).catch((error) => {
     console.error(error);
     document.getElementById('main').innerHTML = '<div class="wait"><h2>The data did not load</h2><p>Check your connection, then <a href="">load the page again</a>. If it keeps happening, <a href="https://github.com/open-energy-transition/openmod-tracker/issues/new">tell us on GitHub</a>.</p></div>';
   });

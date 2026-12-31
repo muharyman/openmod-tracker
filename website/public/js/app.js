@@ -4,28 +4,33 @@
 
 // Shows the page that belongs to the address, and runs the header that all pages share.
 
-import { $, $$, calm, hideTip } from './ui.js';
+import { $, $$, calm, hideTip, theme } from './ui.js';
 import { TOOLS } from './data.js';
 import { forget } from './charts.js';
 import { combobox, startTray } from './pick.js';
-import * as home from './home.js';
-import * as tools from './tools.js';
+import { bar } from './review.js';
+import * as charts from './home-charts.js';
+import * as plot from './home-plot.js';
+import * as table from './home-table.js';
+import * as corner from './corner.js';
+import * as features from './features.js';
 import * as tool from './tool.js';
 import * as compare from './compare.js';
 import * as ecosystem from './ecosystem.js';
 import * as method from './method.js';
 
-const PAGES = { __proto__: null, home, tools, tool, compare, ecosystem, method };
+const home = { a: charts, b: plot, c: table }[document.documentElement.dataset.design]; // For the review only.
+const PAGES = { __proto__: null, home, corner, features, tool, compare, ecosystem, method };
 const main = $('#main');
 let places = {}; // How far each entry of the browser history was scrolled, for the way back.
 let entry = null; // The number of the entry that is open. A link makes a new entry, which has no number yet.
 let leave = null;
 let shown = null;
 
-/** "#tool-pypsa" gives the page `tool` with the argument `pypsa`. */
+/** "#tool-pypsa" gives the page `tool` with the argument `pypsa`. The home page has a second name, "#tools", which goes to its table. */
 const read = () => {
-  const [, page, rest = ''] = location.hash.match(/^#([a-z]+)-?(.*)$/) ?? [, 'home'];
-  return PAGES[page] ? { page, rest } : { page: 'home', rest: '' };
+  const [, page, rest = ''] = location.hash.match(/^#([a-z]+)-?(.*)$/) ?? [, 'home', ''];
+  return PAGES[page] && page !== 'home' ? { page, rest } : { page: 'home', rest: page === 'tools' ? rest || 'all' : '' };
 };
 
 /** Number the entry in the browser history and maybe change its address. This can fail: Safari allows 100 changes in half a minute. */
@@ -46,13 +51,15 @@ const show = () => {
   leave?.();
   hideTip();
   forget();
+  $('header.site').classList.remove('open');
   document.body.dataset.page = page;
-  $$('header.site nav a').forEach((a) => { const here = a.hash === `#${page}` || (page === 'tool' && a.hash === '#tools'); if (here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('header.site nav a').forEach((a) => { const here = a.hash === `#${page}` || (['home', 'tool'].includes(page) && a.hash === '#tools'); if (here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   leave = PAGES[page].show(main, rest, replace);
   document.title = [PAGES[page].title?.(rest), 'openmod-tracker'].filter(Boolean).join(', ');
-  scrollTo(0, place);
+  if (!rest || page === 'tool' || page === 'compare') scrollTo({ top: place, behavior: 'instant' });
   if (place) PAGES[page].ready?.then(() => scrollTo(0, place)); // The page was shorter until its data came.
   if (!first) main.focus({ preventScroll: true });
+  bar(page, rest); // For the review only.
 };
 
 const search = () => {
@@ -60,16 +67,12 @@ const search = () => {
   addEventListener('keydown', (e) => { if (e.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); input.focus(); } });
 };
 
-/** The button in the header that turns the page dark and back. */
-const theme = () => {
-  const root = document.documentElement, button = $('#mode'), dark = () => root.dataset.mode === 'dark';
-  const draw = () => button.setAttribute('aria-pressed', dark());
-  button.addEventListener('click', () => {
-    if (dark()) delete root.dataset.mode; else root.dataset.mode = 'dark';
-    try { if (dark()) localStorage.setItem('mode', 'dark'); else localStorage.removeItem('mode'); } catch { /* The choice lasts until the page closes. */ }
-    draw();
-  });
-  draw();
+/** On a small screen the pages stand in a menu. */
+const menu = () => {
+  const head = $('header.site'), button = $('#menu'), draw = () => button.setAttribute('aria-expanded', head.classList.contains('open'));
+  button.addEventListener('click', () => { head.classList.toggle('open'); draw(); });
+  document.addEventListener('click', (e) => { if (!head.contains(e.target) || e.target.closest('nav a')) { head.classList.remove('open'); draw(); } });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && head.classList.contains('open')) { head.classList.remove('open'); draw(); button.focus(); } });
 };
 
 export const start = () => {
@@ -85,6 +88,7 @@ export const start = () => {
   addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
   $('footer.site').hidden = false;
   theme();
+  menu();
   search();
   startTray();
   show();

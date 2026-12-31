@@ -64,6 +64,7 @@ const draw = () => {
   tray.hidden = !picked.length;
   tray.innerHTML = picked.length ? `<ul>${picked.map((slug) => `<li>${esc(BY[slug].name)}<button type="button" data-basket="${slug}" aria-label="Take ${esc(BY[slug].name)} out"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></li>`).join('')}</ul>${picked.length > 1 ? `<a class="btn" href="${address(picked)}">Compare ${picked.length} tools</a>` : '<span>Add one more to compare</span>'}` : '';
   for (const b of document.querySelectorAll('.btn[data-basket]')) { b.textContent = label(b.dataset.basket); b.setAttribute('aria-pressed', has(b.dataset.basket)); }
+  for (const b of document.querySelectorAll('.add[data-basket]')) b.setAttribute('aria-pressed', has(b.dataset.basket));
   try { sessionStorage.setItem('compare', JSON.stringify(picked)); } catch { /* The tray lasts until the page closes. */ }
 };
 
