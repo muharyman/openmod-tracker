@@ -58,14 +58,15 @@ const community = (more) => {
 
 /**
  * The questions, in the order of the page. `short` is the title of the card on top, `title` that of the section and `nav`
- * its name in the list of sections. `tabs` are the numbers to choose from, and `pair` the two that belong together.
+ * its name in the list of sections. `tabs` are the numbers to choose from, and `pair` the two that belong together. Design D
+ * shows only the name, with `about` below it.
  */
 export const QUESTIONS = {
-  popular: { nav: 'Popularity', short: 'Which tools are most popular?', title: 'Which tools are most popular in the community?', tabs: ['stars', 'downloads', 'forks', 'dependents'], pair: { x: 'stars', y: 'downloads' }, answer: popular },
-  maintained: { nav: 'Maintenance', short: 'Which are maintained, with a high bus factor?', title: 'Which tools are actively maintained and developed, and have a high bus factor?', tabs: ['carriers', 'commits', 'activity', 'maintainers', 'shared', 'security'], pair: { x: 'commits', y: 'carriers' }, answer: maintained },
-  community: { nav: 'Community', short: 'Which have the broadest community?', title: 'Which tools have the strongest and broadest community support?', tabs: ['contributors', 'people', 'organisations', 'countries'], pair: { x: 'contributors', y: 'organisations' }, answer: community },
+  popular: { nav: 'Popularity', about: 'How many people noticed a tool, and how many use it.', short: 'Which tools are most popular?', title: 'Which tools are most popular in the community?', tabs: ['stars', 'downloads', 'forks', 'dependents'], pair: { x: 'stars', y: 'downloads' }, answer: popular },
+  maintained: { nav: 'Maintenance', about: 'How much work goes into a tool, and on how many people it rests.', short: 'Which are maintained, with a high bus factor?', title: 'Which tools are actively maintained and developed, and have a high bus factor?', tabs: ['carriers', 'commits', 'activity', 'maintainers', 'shared', 'security'], pair: { x: 'commits', y: 'carriers' }, answer: maintained },
+  community: { nav: 'Community', about: 'How many people and organisations stand behind a tool, and from how many countries.', short: 'Which have the broadest community?', title: 'Which tools have the strongest and broadest community support?', tabs: ['contributors', 'people', 'organisations', 'countries'], pair: { x: 'contributors', y: 'organisations' }, answer: community },
 };
-export const YEARS = { nav: 'Per year', short: 'How does the ecosystem develop per year?', title: 'How do the key numbers develop per year, for all tools together?', answer: inYears };
+export const YEARS = { nav: 'Per year', about: 'All tools together, year by year.', short: 'How does the ecosystem develop per year?', title: 'How do the key numbers develop per year, for all tools together?', answer: inYears };
 
 /** Where the highlighted tool stands on some numbers, as one line. Empty if no tool is highlighted. */
 export const standing = (keys) => {

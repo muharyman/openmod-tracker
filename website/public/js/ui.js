@@ -46,6 +46,9 @@ export const versus = (now, before, then = 'the year before') => {
 /** "a, b and c". */
 export const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
+/** For the review only: design D gives its parts plain names. In the other designs, a part asks a question and answers it. */
+export const plain = document.documentElement.dataset.design === 'd';
+
 /** A part of a page: its name with a note in the side column, and what it shows on the stage next to it. */
 export const part = (id, name, note, content, cls = '') => `<section class="part ${cls}" id="s-${id}"><header><div><h2>${name}</h2>${note}</div></header><div class="body">${content}</div></section>`;
 

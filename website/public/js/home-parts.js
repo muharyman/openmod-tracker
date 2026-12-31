@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
-// What the three designs of the home page share: the side column, the charts for each question, the plot of two numbers,
+// What the designs of the home page share: the side column, the charts for each question, the plot of two numbers,
 // the numbers per year, the table with its score, what to think about before you choose, and the way to the creative corner.
 
-import { $, $$, calm, contents, day, esc, hideTip, jumps, lines, part } from './ui.js';
+import { $, $$, calm, contents, day, esc, hideTip, jumps, lines, part, plain } from './ui.js';
 import { FAMILIES, site, TOOLS } from './data.js';
 import { choice, city, press, street, tower, watch } from './charts.js';
 import { about, AXES, COLOURS, filters, fromAddress, hear, KINDS, marker, mine, options, placeIn, state, tools, topBy } from './list.js';
@@ -66,7 +66,7 @@ const drawFirst = (root) => {
 const VIEWS = { top: 'Highest', all: 'All tools', table: 'Table' };
 export const questionPart = (k) => {
   const q = QUESTIONS[k];
-  return part(k, q.title, `<p class="answer" data-answer="${k} more"></p><p class="own" data-standing="${q.tabs.slice(0, 4).join(' ')}"></p>${again()}`,
+  return part(k, plain ? q.nav : q.title, `${plain ? `<p>${q.about}</p>` : `<p class="answer" data-answer="${k} more"></p>`}<p class="own" data-standing="${q.tabs.slice(0, 4).join(' ')}"></p>${again()}`,
     `<div class="cell" data-question="${k}"><div class="picks">${choice('tab', 'Number', Object.fromEntries(q.tabs.map((key) => [key, AXES[key].name])), q.tabs[0])}${choice('view', 'Show', VIEWS, 'top')}</div>
       <h3 class="vh"></h3><p class="def"></p><div class="plot tall"></div>${families}<p class="note"></p></div>
     <div class="pair"><div class="cell plotted" data-pair="${k}"></div><div class="cell" data-both="${k}"></div></div>`);
@@ -137,7 +137,7 @@ export const plotter = (host, { axes, heard = () => {}, after = () => {} }) => {
 // ------------------------------------------------------------------ Per year, the table and the score
 
 const PER_YEAR = ['installs', 'contributors', 'beginners', 'commits', 'pulls', 'active'];
-export const yearsPart = () => part('years', YEARS.title, `<p class="answer">${YEARS.answer(true)}</p>`, `<div class="three-up aligned">${PER_YEAR.map((k) => yearCard(k, { from: 2016 })).join('')}</div><p class="note">${CAVEAT} <a href="#ecosystem">More numbers per year and per month</a></p>`);
+export const yearsPart = () => part('years', plain ? YEARS.nav : YEARS.title, plain ? `<p>${YEARS.about}</p>` : `<p class="answer">${YEARS.answer(true)}</p>`, `<div class="three-up aligned">${PER_YEAR.map((k) => yearCard(k, { from: 2016 })).join('')}</div><p class="note">${CAVEAT} <a href="#ecosystem">More numbers per year and per month</a></p>`);
 export const tablePart = () => '<section class="wide" id="s-table"><div id="lens"></div></section>';
 export const scorePart = () => '<section class="scorer" id="s-score" aria-label="Score"></section>';
 

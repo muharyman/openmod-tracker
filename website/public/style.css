@@ -199,7 +199,7 @@ th { font-weight: 500; text-align: left; }
 .choice i { width: 11px; height: 11px; }
 .choice label:has(:checked) i { box-shadow: 0 0 0 1.5px #fff; }
 /* Each design shows its real home page, made smaller. One can press the whole part, not only the button. */
-.designs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; border-block: 1px solid var(--line); background: var(--line); }
+.designs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; border-block: 1px solid var(--line); background: var(--line); }
 .designs li { position: relative; display: flex; flex-direction: column; background: var(--page); }
 .designs p { margin: 4px 0 16px; color: var(--soft); font-size: var(--t2); }
 .designs .btn { margin-top: auto; }
@@ -213,6 +213,7 @@ th { font-weight: 500; text-align: left; }
 .also nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; }
 @media (max-width: 1000px) {
   .choice { flex-direction: column; align-items: start; }
+  .designs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* On a phone the designs stand below each other, each with its own look on a phone. */
 @media (max-width: 700px) {
@@ -787,6 +788,38 @@ tr:hover .add, .add:is(:focus-visible, [aria-pressed='true']) { opacity: 1; }
 .asks-first .sets > .seg > [aria-pressed='true'] { background: var(--wash); color: var(--link); font-weight: 600; box-shadow: inset 0 -2px 0 var(--link); }
 .asks-first .sets > .seg > :focus-visible { outline-offset: -3px; }
 
+/* D: four parts of the same size. Three rank the tools on two numbers, and the last one has the years of all tools. */
+.four { flex: 1; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.four > .cell { position: relative; padding-block: 14px 10px; }
+.four h2 { position: absolute; z-index: 1; } /* It stands in the corner of the table, above the names. */
+.four h2 button { font: inherit; letter-spacing: inherit; }
+.four h2 button:hover { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+.four h2 small { margin-left: 4px; }
+.four small { color: var(--muted); font-weight: 400; letter-spacing: 0; line-height: 1.4; }
+.four table { table-layout: fixed; }
+.four thead tr > * { height: 46px; padding: 1px 0 6px; vertical-align: top; }
+.four thead tr > :first-child { width: 28%; }
+.four :is(thead, .growth) small { display: block; }
+.four tbody :is(th, td) { height: 24px; padding: 0; }
+.four tbody th { overflow: hidden; padding-right: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.four tbody th a { color: inherit; text-decoration: none; }
+.four tbody th a:hover { color: var(--link); text-decoration: underline; }
+.four tbody td:not(.nothing) { border-left: 1px solid var(--axis); }
+.four .none { padding-left: 8px; }
+.four tbody tr:hover > * { background: var(--stone); }
+.four tbody .mine > * { background: var(--wash); }
+.four .mine a { font-weight: 700; }
+.four .mine small { margin-right: 6px; }
+/* A bar, and behind it the number. The longest bar leaves room for its number. */
+.beam { display: flex; align-items: center; gap: 6px; }
+.beam::before { content: ''; flex: none; width: calc((100% - 68px) * var(--p)); min-width: 1px; height: 12px; background: var(--data); }
+.marks tr:not(.mine) .beam::before { opacity: .34; }
+.growth { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; height: 100%; padding-top: 30px; }
+.growth > div { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.growth b { display: block; line-height: 1.35; }
+.growth .time { flex: 1; margin-top: 4px; }
+.growth > :last-child .time { margin-bottom: 13px; } /* Its years have one line below, and those of the installs two. */
+
 /* ------------------------------------------------------------------ The score */
 
 .scorer { border-top: 1px solid var(--line); font-size: var(--t2); }
@@ -1210,7 +1243,8 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
 
 /* On a wide screen the first view ends where the window ends, and the charts take what is left. */
 @media (min-width: 1081px) {
-  :is(.charts-first, .plot-first) .front { min-height: clamp(520px, calc(100svh - var(--over)), 780px); }
+  :is(.charts-first, .plot-first, .overview-first) .front { min-height: clamp(520px, calc(100svh - var(--over)), 780px); }
+  .four > .cell { contain: size; }
   .charts-first .asks :is(.plot, .stacked) { height: auto; min-height: 0; }
   .table-first .front { display: block; }
   #s-cover { min-height: min(700px, calc(100svh - var(--over) - var(--jump))); }
@@ -1262,6 +1296,9 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
   .ask { grid-row: auto; grid-template-rows: auto auto auto; align-content: start; padding: 20px var(--pad) 16px; box-shadow: 0 1px 0 var(--line), 1px 0 0 var(--line); }
   .ask + .ask { border-left: 0; }
   .ask .plot, .ask .stacked { height: 270px; }
+  .four { grid-template-rows: none; }
+  .four > .cell { padding-block: 20px 16px; }
+  .growth .time { flex: none; height: 180px; }
   .asked { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: clip; }
   .asked li { box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }
   .asked li + li { border-top: 0; }
@@ -1355,6 +1392,8 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
   .asks, .asked, .three-up, .charts, #open, .pictures, .starts, .drawings, .pair { grid-template-columns: minmax(0, 1fr); }
   .aligned > .cell { display: block; }
   .ask .plot, .ask .stacked { height: 256px; }
+  .four thead tr > :first-child { width: 31%; }
+  .four tbody :is(th, td) { height: 28px; }
   .plot.tall:not(.listed) { height: 300px; }
   .notes.pair-up { grid-template-columns: minmax(0, 1fr); }
   :root { --jump: 44px; }
@@ -1538,6 +1577,9 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
 }
 @media (hover: none) {
   .mouse { display: none; }
+}
+@media (max-width: 355px) {
+  .four h2 { position: static; }
 }
 @media (max-width: 400px) {
   .fits :is(th, td) { padding-right: 3px; }

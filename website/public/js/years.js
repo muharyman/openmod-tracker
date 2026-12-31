@@ -43,15 +43,15 @@ const note = (key) => {
   return years.same[key] == null ? first : `${first} ${LAST} to ${TODAY}: ${num(at(key, LAST))}, ${versus(at(key, LAST), years.same[key], 'at that time last year')}.`;
 };
 
-/** One chart with a column per year. `from` is the first year that it shows. */
-export const yearly = (key, { from = years.start, tall = null } = {}) => {
+/** One chart with a column per year. `from` is the first year that it shows. `named: false` leaves out the name of its axis. */
+export const yearly = (key, { from = years.start, tall = null, named = true } = {}) => {
   const { name, one, more } = YEARLY[key];
   if (key === 'installs') {
     const { spans, part } = INSTALLED;
-    return bars(installs.values, { axis: 'Installs per year', label: (i) => spans[i], text: (v) => many(v, one), marks: spans.map((s, i) => [i, s.replace(/^(\S+) (\d+)$/, '$2\n$1')]), part, written: true, tall, says: `Installs per year: ${spans.map((s, i) => `${s} ${num(installs.values[i])}`).join(', ')}` });
+    return bars(installs.values, { axis: named ? 'Installs per year' : '', label: (i) => spans[i], text: (v) => many(v, one), marks: spans.map((s, i) => [i, s.replace(/^(\S+) (\d+)$/, '$2\n$1')]), part, written: true, tall, says: `Installs per year: ${spans.map((s, i) => `${s} ${num(installs.values[i])}`).join(', ')}` });
   }
   const start = Math.max(from, years.start), values = years[key].slice(start - years.start);
-  return bars(values, { axis: `${name} per year`, label: (i) => `${start + i}${start + i === LAST ? `, until ${TODAY}` : ''}`, text: (v) => many(v, one, more), marks: values.map((_, i) => [i, String(start + i)]), part: true, written: true, tall, says: `${name} per year: ${values.map((v, i) => `${start + i} ${num(v)}`).join(', ')}` });
+  return bars(values, { axis: named ? `${name} per year` : '', label: (i) => `${start + i}${start + i === LAST ? `, until ${TODAY}` : ''}`, text: (v) => many(v, one, more), marks: values.map((_, i) => [i, String(start + i)]), part: true, written: true, tall, says: `${name} per year: ${values.map((v, i) => `${start + i} ${num(v)}`).join(', ')}` });
 };
 
 /** A chart in a card, with its name, what it counts, and what the numbers say. */

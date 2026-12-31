@@ -14,10 +14,11 @@ const DESIGNS = {
   a: ['Charts', 'Opens with four questions. Each one has a short answer and a chart.'],
   b: ['Plot', 'Opens with one large plot of all tools. You choose the two numbers to compare.'],
   c: ['Table', 'Opens with a table of all tools. You can sort and filter by every number.'],
+  d: ['Overview', 'Opens with the leading tools for popularity, maintenance and community, and with all tools per year.'],
 };
 
 const page = () => `<div class="choice"><div><h1>Choose a design</h1>
-  <p>Three versions of the same site, with the same pages and the same numbers. They differ in what the home page shows first. Pick a colour, then open a design and use it like the real site.</p></div>
+  <p>Four versions of the same site, with the same pages and the same numbers. They differ in what the home page shows first. Pick a colour, then open a design and use it like the real site.</p></div>
 <fieldset><legend>Colour</legend>${Object.entries(COLOURS).map(([name, colour]) => `<label><input type="radio" name="colour" value="${name}"><i style="background:${colour}"></i>${name[0].toUpperCase()}${name.slice(1)}</label>`).join('')}</fieldset></div>
 <ul class="designs">${Object.entries(DESIGNS).map(([id, [name, says]]) => `<li><div class="look" data-id="${id}"></div>
   <div><h2>${id.toUpperCase()}: ${name}</h2><p>${says}</p><a class="btn" href="?${id}-blue">Open design ${id.toUpperCase()}</a></div></li>`).join('')}</ul>

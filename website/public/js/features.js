@@ -5,7 +5,7 @@
 // The Feature Tracker in the look of the tracker: how much each tool covers, how well it fits a use case, and the matrix
 // with the evidence for every entry. A feature counts when the tool has it today; one in development is shown but not counted.
 
-import { $, calm, contents, day, esc, jumps, many, part, percent } from './ui.js';
+import { $, calm, contents, day, esc, jumps, many, part, percent, plain } from './ui.js';
 import { choice, watch } from './charts.js';
 import { closePop, openPop } from './list.js';
 import { columns, settle } from './plots.js';
@@ -46,7 +46,7 @@ const meter = (t, needs, write = percent) => { const y = met(t, needs) / needs.l
 const fits = () => `<table class="fits"><thead><tr><td></td>${data.uses.map((u) => `<th scope="col"><button type="button" class="by" data-use="${u.id}" title="${esc(u.name)}">${SHORT[u.id] ?? esc(u.name)}</button><small>of ${u.needs.length}</small><span class="scale"><i style="left:0">0</i><i style="left:100%">100</i></span></th>`).join('')}</tr></thead>
   <tbody>${tools().map((t) => `<tr><th scope="row">${esc(t.name)}</th>${data.uses.map((u) => meter(t, u.needs, (y) => String(Math.round(y * 100))).replace('<td', `<td data-go="${u.id} ${t.id}"`)).join('')}</tr>`).join('')}</tbody></table>`;
 
-const front = () => { const open = tools().filter((t) => t.open), [best] = open, y = met(best, ids()); return part('cover', 'Which tool covers the most features?', `<p class="answer"><b>${esc(best.name)}</b> covers the most of the open source tools: ${y} of ${ids().length} features, ${percent(y / ids().length)}. PLEXOS is a commercial tool and stands here as a reference.</p><p>We check each tool against ${ids().length} features in ${data.categories.length} groups, and every entry links to its evidence. Data from ${day(data.updated)}, taxonomy ${esc(data.taxonomy)}.</p>`,
+const front = () => { const open = tools().filter((t) => t.open), [best] = open, y = met(best, ids()); return part('cover', plain ? 'Coverage' : 'Which tool covers the most features?', `<p class="answer">${plain ? '' : `<b>${esc(best.name)}</b> covers the most of the open source tools: ${y} of ${ids().length} features, ${percent(y / ids().length)}. `}PLEXOS is a commercial tool and stands here as a reference.</p><p>We check each tool against ${ids().length} features in ${data.categories.length} groups, and every entry links to its evidence. Data from ${day(data.updated)}, taxonomy ${esc(data.taxonomy)}.</p>`,
   `<div class="duo"><div class="cell"><h3>Coverage</h3><p class="def">Share of all ${ids().length} features that a tool has today.</p><div class="plot" id="cover"></div></div>
     <div class="cell"><h3>Fit for a use case</h3><p class="def">Share of the features that a use case needs, in %. Open one to see what is missing.</p><div class="frame" id="fits" tabindex="0" role="region" aria-label="Fit for each use case"></div></div></div>
   <ul class="legend"><li><i style="background:var(--data)"></i>In an open source tool</li><li><i style="background:var(--data-2)"></i>In development</li><li><i style="background:var(--paid)"></i>In PLEXOS, which needs a paid licence</li><li class="only-pulls"><i class="pull"></i>Open pull request</li></ul>
@@ -91,7 +91,7 @@ const inColumns = (wide) => {
   return { cols: view.order.map((id) => all.find((t) => t.id === id)).filter(Boolean).slice(0, n), swap: true };
 };
 
-const TITLE = 'Which features does each tool have?';
+const TITLE = plain ? 'All features' : 'Which features does each tool have?';
 const matrix = () => {
   const wide = $('#matrix')?.clientWidth || 1000, small = phone.matches, all = tools(), { cols, swap } = inColumns(wide), rows = left(cols), own = view.use === 'own' && view.own, n = rows.reduce((sum, { fs }) => sum + fs.length, 0), found = !!view.q;
   const write = small ? (y) => String(Math.round(y * 100)) : percent;
@@ -151,7 +151,7 @@ export const show = (main, rest) => {
 };
 
 const begin = (main, rest) => {
-  main.innerHTML = `<div class="tracker ${view.pulls ? 'pulls' : ''}">${contents(`<h1>Features of ${tools().length} modelling tools</h1>`)}${front()}${part('uses', 'Which tool fits a use case, and what is missing?', '<p>Pick a use case and a tool. Features in development are fainter and do not count yet.</p>', '<div id="fit"></div>')}
+  main.innerHTML = `<div class="tracker ${view.pulls ? 'pulls' : ''}">${contents(`<h1>Features of ${tools().length} modelling tools</h1>`)}${front()}${part('uses', plain ? 'Use cases' : 'Which tool fits a use case, and what is missing?', '<p>Pick a use case and a tool. Features in development are fainter and do not count yet.</p>', '<div id="fit"></div>')}
   <section class="wide" id="s-matrix"><header><h2>${TITLE}</h2><p>Open a group to see its features. Open a sign to see its evidence.</p></header><div id="matrix"></div></section>${add()}</div>`;
   const root = main.firstElementChild, jump = jumps(root), grid = $('#matrix', root);
   const drawFront = () => { cover($('#cover', root)); const host = $('#fits', root); host.innerHTML = fits(); settle(host); };
