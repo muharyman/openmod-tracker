@@ -292,7 +292,7 @@ tbody th a { padding-block: 5px; }
  * name and a note in the side column, which stays in sight, and what it shows on the stage.
  */
 .part { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); border-top: 1px solid var(--line); }
-.jump + .part { border-top: 0; }
+.jump + :is(.part, .wide) { border-top: 0; }
 .part > header { padding: var(--pad); border-right: 1px solid var(--line); }
 .part > header > div { position: sticky; top: calc(var(--bar) + var(--jump) + var(--pad)); }
 .part > header p { margin-top: 8px; color: var(--soft); font-size: var(--t2); }

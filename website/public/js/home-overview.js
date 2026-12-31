@@ -8,7 +8,7 @@
 
 import { $, $$, esc, versus } from './ui.js';
 import { about, AXES, bar, mine, missing, placeIn, tools, topBy } from './list.js';
-import { advice, cornerPart, panel, questionPart, scorePart, sections, start, tablePart, yearsPart } from './home-parts.js';
+import { below, panel, start } from './home-parts.js';
 import { QUESTIONS, YEARS } from './questions.js';
 import { byYear, yearly, YEARLY } from './years.js';
 
@@ -27,7 +27,7 @@ const growth = (key, options) => { const [{ year, v, part, same }] = byYear(key)
 const page = () => `<div class="home overview-first">
 <div class="front">${panel()}<div class="board">${bar()}<div class="two-up four" id="s-top">${Object.keys(PAIRS).map(topic).join('')}
   <section class="cell">${title('years', YEARS.nav, ' <small>all tools together</small>')}<div class="growth">${growth('installs')}${growth('contributors', { from: 2017 })}</div></section></div></div></div>
-${sections()}${Object.keys(QUESTIONS).map(questionPart).join('')}${yearsPart()}${tablePart()}${scorePart()}${advice()}${cornerPart()}</div>`;
+${below()}</div>`;
 
 export const show = (main, rest) => {
   main.innerHTML = page();

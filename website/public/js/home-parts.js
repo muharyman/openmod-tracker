@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-// What both designs of the home page share: the side column, the charts for each question, the plot of two numbers,
-// the numbers per year, the table with its score, what to think about before you choose, and the way to the creative corner.
+// What both designs of the home page share: the side column, the table with its score, the charts for each question, the
+// plot of two numbers, the numbers per year, what to think about before you choose, and the way to the creative corner.
 
 import { $, $$, calm, contents, day, esc, hideTip, jumps, lines, part, plain } from './ui.js';
 import { FAMILIES, site, TOOLS } from './data.js';
@@ -29,7 +29,7 @@ const inks = () => { const list = tools(); return Object.entries(FAMILIES).filte
 export const families = '<ul class="legend" data-families></ul>';
 
 /** The bar with the names of the sections. It stays in sight, and with it how many tools pass the filters. */
-export const sections = () => contents(pass, '');
+const sections = () => contents(pass, '');
 /** The filters once more, next to the charts that they change, because the row on top is out of sight there. */
 const again = () => `<div class="again" role="group" aria-label="Filter the tools">${[...Object.keys(KINDS), 'numbers'].map((k) => `<button type="button" class="box drop" data-menu="${k}" aria-expanded="false" aria-haspopup="dialog"></button>`).join('')}</div>`;
 
@@ -64,7 +64,7 @@ const drawFirst = (root) => {
 // ------------------------------------------------------------------ A section for each question
 
 const VIEWS = { top: 'Highest', all: 'All tools', table: 'Table' };
-export const questionPart = (k) => {
+const questionPart = (k) => {
   const q = QUESTIONS[k];
   return part(k, plain ? q.nav : q.title, `${plain ? `<p>${q.about}</p>` : `<p class="answer" data-answer="${k} more"></p>`}<p class="own" data-standing="${q.tabs.slice(0, 4).join(' ')}"></p>${again()}`,
     `<div class="cell" data-question="${k}"><div class="picks">${choice('tab', 'Number', Object.fromEntries(q.tabs.map((key) => [key, AXES[key].name])), q.tabs[0])}${choice('view', 'Show', VIEWS, 'top')}</div>
@@ -131,16 +131,14 @@ const plotter = (host, { axes, after }) => {
   return { draw, mark: (slug) => drawn?.mark(slug), best: () => drawn?.best.map((p) => p.t) ?? [] };
 };
 
-// ------------------------------------------------------------------ Per year, the table and the score
+// ------------------------------------------------------------------ Per year
 
 const PER_YEAR = ['installs', 'contributors', 'beginners', 'commits', 'pulls', 'active'];
-export const yearsPart = () => part('years', plain ? YEARS.nav : YEARS.title, plain ? `<p>${YEARS.about}</p>` : `<p class="answer">${YEARS.answer(true)}</p>`, `<div class="three-up aligned">${PER_YEAR.map((k) => yearCard(k, { from: 2016 })).join('')}</div><p class="note">${CAVEAT} <a href="#ecosystem">More numbers per year and per month</a></p>`);
-export const tablePart = () => '<section class="wide" id="s-table"><div id="lens"></div></section>';
-export const scorePart = () => '<section class="scorer" id="s-score" aria-label="Score"></section>';
+const yearsPart = () => part('years', plain ? YEARS.nav : YEARS.title, plain ? `<p>${YEARS.about}</p>` : `<p class="answer">${YEARS.answer(true)}</p>`, `<div class="three-up aligned">${PER_YEAR.map((k) => yearCard(k, { from: 2016 })).join('')}</div><p class="note">${CAVEAT} <a href="#ecosystem">More numbers per year and per month</a></p>`);
 
 // ------------------------------------------------------------------ Before you choose
 
-export const advice = () => {
+const advice = () => {
   const top = TOOLS.slice(0, 50), quiet = top.filter((t) => t.tracked && !t.year.commits).length;
   const known = TOOLS.filter((t) => t.contributors != null), small = known.filter((t) => t.contributors < 10).length;
   const facts = [
@@ -170,12 +168,14 @@ const smallRidges = () => {
   return `<svg viewBox="0 0 300 170" preserveAspectRatio="none" aria-hidden="true">${busy.map((t, i) => { const p = t.weeks.slice(26).map((v, j) => [(j / 25) * 300, 66 + i * 14 - (Math.sqrt(v) / most) * 58]); return `<path fill="var(--ridge-${i + 2})" d="M0 170V${p[0][1].toFixed(1)}${p.slice(1).map(([x, y], j) => { const m = ((p[j][0] + x) / 2).toFixed(1); return `C${m} ${p[j][1].toFixed(1)} ${m} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; }).join('')}V170Z"/>`; }).join('')}</svg>`;
 };
 const smallStreet = () => { const s = street(TOOLS.filter((t) => t.tasks.includes('capacity-expansion')).slice(0, 9), { names: 0 }); return `<svg viewBox="-2 ${s.top + 20} ${s.length + 14} ${-s.top - 4}" aria-hidden="true">${s.markup}</svg>`; };
-export const cornerPart = () => part('corner', 'Creative corner', '<p>The same data as pictures, for a talk or for fun.</p>',
+const cornerPart = () => part('corner', 'Creative corner', '<p>The same data as pictures, for a talk or for fun.</p>',
   `<div class="pictures"><a class="cell" href="#corner">${smallCity()}<b>City</b><span>Every tool is a tower. Its height shows the stars.</span></a><a class="cell" href="#corner-ridges">${smallRidges()}<b>Ridges</b><span>The work on the busiest tools, week by week.</span></a><a class="cell" href="#corner-streets">${smallStreet()}<b>Streets</b><span>The tools for each kind of study, side by side.</span></a></div>`);
 
 // ------------------------------------------------------------------ Everything together
 
-const SECTIONS = { ...Object.fromEntries(Object.entries({ ...QUESTIONS, years: YEARS }).map(([k, q]) => [k, q.nav])), table: 'Table', score: 'Score', choose: 'Before you choose', corner: 'Creative corner' };
+const SECTIONS = { table: 'Table', score: 'Score', ...Object.fromEntries(Object.entries({ ...QUESTIONS, years: YEARS }).map(([k, q]) => [k, q.nav])), choose: 'Before you choose', corner: 'Creative corner' };
+/** Everything below the first view. The table has all the facts, so it comes first, and the score right after it. */
+export const below = () => `${sections()}<section class="wide" id="s-table"><div id="lens"></div></section><section class="scorer" id="s-score" aria-label="Score"></section>${Object.keys(QUESTIONS).map(questionPart).join('')}${yearsPart()}${advice()}${cornerPart()}`;
 
 /**
  * Bring a home page to life: the filters, the charts, the table and the score. `draw` redraws what only this design has.
