@@ -14,9 +14,9 @@ const { years } = ecosystem, LAST = +site.end.slice(0, 4), FULL = LAST - 1; // T
 /** "26 September", the day up to which we know the work of this year. */
 const TODAY = `${+site.end.slice(8, 10)} ${month(site.end).split(' ')[0]}`, DAY = TODAY.replace(/ (...).*/, ' $1');
 
-/** Installs come from another source, which starts and ends in other months. */
-const { installs } = years;
-const span = ([from, to], year) => (from === '01' && to === '12' ? String(year) : `${monthShort(`${year}-${from}`).slice(0, 3)}\u2013${monthShort(`${year}-${to}`)}`);
+/** Installs come from another source, which starts and ends in other months. Early in a year it can still be in the old one. */
+const { installs } = years, COUNTED = installs.start + installs.values.length - 1;
+const span = ([from, to], year) => (from === '01' && to === '12' ? String(year) : `${from === to ? '' : `${monthShort(`${year}-${from}`).slice(0, 3)}\u2013`}${monthShort(`${year}-${to}`)}`);
 const INSTALLED = { spans: installs.months.map((m, i) => span(m, installs.start + i)), part: installs.months.map(([a, b], i) => (a === '01' && b === '12' ? -1 : i)).filter((i) => i >= 0) };
 
 /** Each series has a name, what one of it is called, and what it counts. */
@@ -38,7 +38,7 @@ const at = (key, year) => years[key][year - years.start];
 
 /** What the last full year and the current one say, in two sentences. */
 const note = (key) => {
-  if (key === 'installs') return `<b>${num(installs.last)} in ${INSTALLED.spans.at(-1)}</b>, ${versus(installs.last, installs.same, `in the same months of ${LAST - 1}`)}.`;
+  if (key === 'installs') return `<b>${num(installs.last)} in ${INSTALLED.spans.at(-1)}</b>, ${versus(installs.last, installs.same, `in the same months of ${COUNTED - 1}`)}.`;
   const now = at(key, FULL), first = `<b>${num(now)} in ${FULL}</b>, ${versus(now, at(key, FULL - 1), `in ${FULL - 1}`)}.`;
   return years.same[key] == null ? first : `${first} ${LAST} to ${TODAY}: ${num(at(key, LAST))}, ${versus(at(key, LAST), years.same[key], 'at that time last year')}.`;
 };
@@ -63,7 +63,7 @@ export const yearCard = (key, options) => `<section class="cell year" aria-label
 export const byYear = (key) => {
   const own = key === 'installs', start = own ? installs.start : years.start, values = own ? installs.values : years[key];
   return values.map((v, i) => {
-    const year = start + i, last = year === LAST, before = values[i - 1], same = own ? installs.same : years.same[key];
+    const year = start + i, last = i === values.length - 1, before = values[i - 1], same = own ? installs.same : years.same[key];
     const part = own ? (INSTALLED.part.includes(i) ? INSTALLED.spans[i].replace(` ${year}`, '') : '') : last ? `to ${DAY}` : '';
     const known = last ? same != null : before != null && !(own && INSTALLED.part.includes(i - 1));
     const [from, to] = own ? installs.months[i] : ['01', '12'], short = from !== '01' ? `from ${monthShort(`${year}-${from}`).slice(0, 3)}` : to !== '12' ? `to ${monthShort(`${year}-${to}`).slice(0, 3)}` : '';
@@ -90,7 +90,7 @@ export const yearTable = (unit, gap) => {
   };
   const none = '<td class="n"><span class="none">no data</span></td>';
   const line = (year) => `<tr><th scope="row">${year}${year === LAST ? ` <small>to ${DAY}</small>` : ''}</th>${COLUMNS.map((k) => { const r = TABLE[k].of[year]; return r ? cell(k, r.v, r.part, `${YEARLY[k].name} in ${year}${r.part ? `, ${r.part}` : ''}: ${num(r.v)}`, r.short) : none; }).join('')}</tr>`;
-  const same = `<tr class="same"><th scope="row">${LAST - 1} <small>to ${DAY}</small></th>${COLUMNS.map((k) => { const r = TABLE[k].of[LAST]; return r.same == null ? none : cell(k, r.same, true, `${YEARLY[k].name} in the same months of ${LAST - 1}: ${num(r.same)}`, r.short); }).join('')}</tr>`;
+  const same = `<tr class="same"><th scope="row">${LAST - 1} <small>to ${DAY}</small></th>${COLUMNS.map((k) => { const r = TABLE[k].of[LAST]; return r?.same == null ? none : cell(k, r.same, true, `${YEARLY[k].name} in the same months of ${LAST - 1}: ${num(r.same)}`, r.short); }).join('')}</tr>`;
   return `<table class="by-year" style="--row:30px;--unit:${unit}px"><thead><tr><th scope="col" class="corner"><b>Year</b><small>all tools together</small></th>${COLUMNS.map((k) => `<th scope="col"><b>${YEARLY[k].name}</b><small>${YEARLY[k].unit}</small><span class="gap">${trend(k)}</span><span class="scale" aria-hidden="true"><i>${years.start}</i><i>${LAST}</i></span></th>`).join('')}</tr></thead><tbody>${newest.map((y) => line(y) + (y === LAST ? same : '')).join('')}</tbody></table>`;
 };
 export const yearCsv = () => [['Year', ...COLUMNS.map((k) => YEARLY[k].name)], ...newest.map((y) => [y === LAST ? `${y} to ${TODAY}` : y, ...COLUMNS.map((k) => TABLE[k].of[y]?.v ?? '')])].map((line) => line.join(',')).join('\n');
@@ -106,7 +106,7 @@ export const yearMatrix = () => {
   const full = Array.from({ length: LAST - years.start }, (_, i) => years.start + i), none = '<span class="none" aria-label="no data">–</span>';
   const line = (key) => {
     const all = Object.fromEntries(byYear(key).map((r) => [r.year, r])), now = all[LAST], cell = (r) => (r ? `${num(r.v)}${r.short ? `<small>${r.short}</small>` : ''}` : none);
-    return `<tr><th scope="row" data-tip="${YEARLY[key].name}\n${YEARLY[key].says}">${YEARLY[key].name}<small>${YEARLY[key].unit}</small></th>${full.map((y) => `<td>${cell(all[y])}</td>`).join('')}<td class="same">${now.same == null ? none : `${num(now.same)}${now.short ? `<small>${now.short}</small>` : ''}`}</td><td class="now">${cell(now)}${now.against ? `<small class="versus">${now.against}</small>` : ''}</td><td class="now">${now.against || none}</td></tr>`;
+    return `<tr><th scope="row" data-tip="${YEARLY[key].name}\n${YEARLY[key].says}">${YEARLY[key].name}<small>${YEARLY[key].unit}</small></th>${full.map((y) => `<td>${cell(all[y])}</td>`).join('')}<td class="same">${now?.same == null ? none : `${num(now.same)}${now.short ? `<small>${now.short}</small>` : ''}`}</td><td class="now">${cell(now)}${now?.against ? `<small class="versus">${now.against}</small>` : ''}</td><td class="now">${now?.against || none}</td></tr>`;
   };
   return `<table class="matrix-years"><thead><tr><th scope="col">Number</th>${full.map((y) => `<th scope="col">${y}</th>`).join('')}<th scope="col" class="same">${LAST - 1}<small>to ${DAY}</small></th><th scope="col" class="now">${LAST}<small>to ${DAY}</small></th><th scope="col" class="now">Change</th></tr></thead><tbody>${ROWS.map(line).join('')}</tbody></table>`;
 };
