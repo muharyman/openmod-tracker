@@ -6,6 +6,7 @@
 // The files are written by website/build_data.py, which also explains each value.
 
 import { day, esc, list, many, month, num, percent, round, sum, versus } from './ui.js';
+import { read, WORK } from './history.js';
 
 const load = async (path) => {
   const response = await fetch(path);
@@ -49,7 +50,7 @@ const LICENCE_NAMES = {
 };
 export const licenceName = (t) => (t.licence ? LICENCE_NAMES[t.licence] ?? t.licence.toUpperCase() : 'No licence found');
 
-export const WORK = ['commits', 'pulls', 'issues', 'comments', 'reviews'];
+export { WORK };
 const work = (period) => sum(WORK.map((k) => period[k]));
 
 /** The address of a web page, or null. People write some of these themselves, so none may be anything else, such as a script. */
@@ -90,11 +91,10 @@ export const findTools = (text, limit = 8) => {
 };
 
 const files = {};
-/** The long history of one tool: work per month, people, security checks, related tools. */
-export const details = async (t) => {
-  files[t.part] ??= load(`data/details-${t.part}.json`).catch((error) => { delete files[t.part]; throw error; });
-  return (await files[t.part])[t.slug];
-};
+/** The long history of one tool: everything that happened on its repository, its users, security checks, related tools. */
+export const details = (t) => (files[t.slug] ??= load(`data/tool-${t.slug}.json`)
+  .then((d) => ({ ...d, history: d.history && read(d.history) }))
+  .catch((error) => { delete files[t.slug]; throw error; }));
 
 let map;
 /** Outlines of the continents, and the name and position of each country. */

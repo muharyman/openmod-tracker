@@ -309,6 +309,7 @@ tbody th a { padding-block: 5px; }
 .three-up, .charts, .pictures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .charts.half { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .charts.half > :only-child { grid-column: 1 / -1; }
+.charts.one { grid-template-columns: minmax(0, 1fr); }
 .pair { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
 :is(.two-up, .three-up, .pair, .duo, .charts, .spreads, .streets, .pictures, .starts, .drawings) > * { box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }
 /* Cells whose names, notes and charts stand on the same lines. */
@@ -379,6 +380,10 @@ select.box { appearance: none; text-overflow: ellipsis; }
 .seg > [aria-pressed='true'] { position: relative; border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .seg > :focus-visible { position: relative; z-index: 1; }
 .picks { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 16px; }
+/* The period of the charts, with two dates for one of your own, and whether bots count. */
+:is(.when, .when > div, .dates) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.dates { gap: 8px; }
+.dates .box { margin-left: 8px; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--soft); font-size: var(--t2); }
 .legend li { display: flex; align-items: center; gap: 7px; }
@@ -619,12 +624,12 @@ td.n .none { text-indent: 0; }
 /* The filters once more, in the side column of the parts that they change. */
 .again { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; padding: 0 0 1px 1px; }
 .again .box { margin: 0 0 -1px -1px; overflow: hidden; text-overflow: ellipsis; }
+.again .box:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .again + .pass { min-height: 0; }
 
 /* The field that picks the tool to point out, and the name of that tool. */
 .marker { min-width: 0; }
 .pick { position: relative; }
-.again .box:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .pick .box { width: 100%; }
 .pick .found { left: 0; right: auto; top: calc(100% + 2px); width: 320px; }
 .marked { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 2px 0 10px; border: 1px solid var(--link); background: var(--wash); font-size: var(--t2); }
@@ -1304,12 +1309,12 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
   .btn { min-height: 40px; }
   .seg > *, .presets button { min-height: 38px; }
   .again { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .again .box:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .panel .marker { max-width: none; }
   .asks, .three-up, .charts, #open, .pictures, .starts, .drawings, .pair { grid-template-columns: minmax(0, 1fr); }
   .aligned > .cell { display: block; }
   .ask .plot, .ask .stacked { height: 256px; }
   .four thead tr > :first-child { width: 31%; }
-  .again .box:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .four tbody :is(th, td) { height: 28px; }
   .plot.tall:not(.listed) { height: 300px; }
   .notes.pair-up { grid-template-columns: minmax(0, 1fr); }
@@ -1319,6 +1324,8 @@ table.sums :is(th, td):first-child { width: auto; padding-left: 0; text-align: l
   .jump.titled h1 { font-size: var(--t4); }
   .cell > .picks { flex-direction: column; align-items: stretch; }
   .cell > .picks > .seg { align-self: flex-start; }
+  .body > .picks .seg > * { padding-inline: 8px; }
+  .dates span { display: inline-block; width: 34px; }
 
   /* The filters fold into one button. */
   .sieve, .board .sieve { display: flex; flex-wrap: wrap; align-items: center; min-height: 52px; }

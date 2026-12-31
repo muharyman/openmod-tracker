@@ -156,12 +156,12 @@ const work = () => {
     `<div class="cell">${table(['Action', 'Meaning', 'Past year'], kinds.map((k) => [...KIND[k], meter(year[k], year[kinds[0]])]), 'barred')}</div>
     <div class="cell"><h3>How we count</h3><ul class="notes pair-up">
     <li><strong>Once each.</strong> Our raw data repeats some actions. The previous version of this site counted those again, so its numbers were higher.</li>
-    <li><strong>Without bots.</strong> We leave out accounts that belong to software.</li>
+    <li><strong>Without bots.</strong> We leave out accounts that belong to software. On the page of a tool you can count them too.</li>
     <li><strong>Without stars and forks.</strong> They cost one click, so we show them apart.</li>
-    <li><strong>Open issues and pull requests.</strong> Those that people opened until the end of a month, without those that were closed or merged by then. Since June 2026 we read only new ones on GitHub and miss when an older one gets closed. Those months are fainter and show the most there can be.</li>
+    <li><strong>Open issues and pull requests.</strong> Those that people opened until a day, without those that were closed or merged by then. After ${day(site.known)} we read only new ones on GitHub and miss when an older one gets closed. The charts show that time fainter, with the most there can be.</li>
     <li><strong>Commits are approximate.</strong> For some tools our count lies a third above or below what GitHub shows.</li>
     <li><strong>${unread} tools are out of sight.</strong> Their code is on servers of universities that we do not read. They show “No data” and not zero.</li>
-    <li><strong>Years end on ${day(site.end)}.</strong> “The past year” is the 12 months before that day, and “the year before” the 12 months before those.</li>
+    <li><strong>Years end on ${day(site.end)}.</strong> “The past year” is the 12 months up to that day, and “the year before” the 12 months before those.</li>
     <li><strong>Numbers per year.</strong> They follow the calendar. A year that is not over is fainter, and we compare it with the same months of the year before.</li></ul></div>`);
 };
 

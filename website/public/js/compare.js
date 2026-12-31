@@ -5,7 +5,8 @@
 // Up to four tools side by side. The page is one table: each tool has a column, with its name on top.
 
 import { $, addMonths, day, esc, list, many, month, num, round, sum } from './ui.js';
-import { about, ALL, ANSWERS, beats, BY, CHECKS, checkUrl, commands, details, installMonths, licenceName, TASKS, TOOLS, WORK } from './data.js';
+import { count, cut } from './history.js';
+import { about, ALL, ANSWERS, beats, BY, CHECKS, checkUrl, commands, details, installMonths, licenceName, site, TASKS, TOOLS, WORK } from './data.js';
 import { bars, monthMarks, watch } from './charts.js';
 import { AXES, GROUPS, missing } from './list.js';
 import { address, collect, collected, combobox, field, MOST } from './pick.js';
@@ -65,11 +66,10 @@ const facts = () => [
 
 /** Rows that need the long history: work and installs per month on one scale, and every security check. */
 const history = (all) => {
-  const MONTHS = 36, works = all.map((d) => { const n = Math.max(0, ...Object.values(d.monthly).filter(Array.isArray).map((a) => a.length)); return Array.from({ length: MONTHS }, (_, i) => sum(WORK.map((k) => d.monthly[k]?.[n - MONTHS + i]))); });
-  const end = installMonths && all.map((d) => d.monthly.start && addMonths(d.monthly.start, Math.max(...Object.values(d.monthly).filter(Array.isArray).map((a) => a.length)) - 1)).find(Boolean), start = end && addMonths(end, 1 - MONTHS);
-  const topWork = Math.max(1, ...works.flat()), installs = picked.map(({ t }) => t.installs?.map((v) => v ?? 0)), topInstalls = Math.max(1, ...installs.filter(Boolean).flat());
+  const MONTHS = 36, start = addMonths(site.end, 1 - MONTHS), months = cut(`${start}-01`, site.end, 'month'), works = all.map((d) => d.history && count(d.history, WORK, months).each);
+  const topWork = Math.max(1, ...works.filter(Boolean).flat()), installs = picked.map(({ t }) => t.installs?.map((v) => v ?? 0)), topInstalls = Math.max(1, ...installs.filter(Boolean).flat());
   const checks = Object.keys(CHECKS).map((check) => ({ check, scores: all.map((d) => d.security?.find(([name]) => name === check)?.[1] ?? null) })).filter(({ scores }) => scores.some((v) => v != null));
-  return (start ? group('Work and installs', 'The charts in one row have the same scale.') + row('Work per month<small>Commits, pull requests, issues, comments and reviews in three years</small>', (t, p, i) => (all[i].monthly.start ? `${bars(works[i], { axis: 'Actions', label: (j) => month(addMonths(start, j)), text: (v) => many(v, 'action'), says: `${t.name}: ${num(sum(works[i]))} actions in three years`, marks: monthMarks(start, MONTHS), top: topWork, tall: 120, colour: p.slot.colour, pale: p.slot.colour, part: true })}<small>${num(sum(works[i]))} in three years</small>` : '<span class="soft">No data</span>'), 'chart') : '')
+  return (works.some(Boolean) ? group('Work and installs', 'The charts in one row have the same scale.') + row('Work per month<small>Commits, pull requests, issues, comments and reviews in three years</small>', (t, p, i) => (works[i] ? `${bars(works[i], { axis: 'Actions', label: (j) => month(addMonths(start, j)), text: (v) => many(v, 'action'), says: `${t.name}: ${num(sum(works[i]))} actions in three years`, marks: monthMarks(start, MONTHS), top: topWork, tall: 120, colour: p.slot.colour, pale: p.slot.colour, part: true })}<small>${num(sum(works[i]))} in three years</small>` : '<span class="soft">No data</span>'), 'chart') : '')
     + (installs.some(Boolean) ? row(`Installs per month<small>From the package index, until ${month(installMonths.at(-1))}</small>`, (t, p, i) => (installs[i] ? `${bars(installs[i], { axis: 'Installs', label: (j) => month(installMonths[j]), text: (v) => many(v, 'install'), says: `${t.name}: ${num(sum(installs[i].slice(-12)))} installs in 12 months`, marks: monthMarks(installMonths[0], installMonths.length), top: topInstalls, tall: 120, colour: p.slot.colour })}<small>${num(sum(installs[i].slice(-12)))} in the last 12 months</small>` : '<span class="soft">No monthly numbers</span>'), 'chart') : '')
     + (checks.length ? group('Security', 'Checks of the OpenSSF Scorecard, from 0 to 10. Those that count most come first.') + checks.map(({ check, scores }) => row(`<a href="${checkUrl(check)}">${CHECKS[check].name}</a>`, (t, p, i) => (scores[i] == null ? '<span class="soft">Not judged</span>' : `<span class="ten"><i style="width:${scores[i] * 10}%"></i></span><b>${scores[i]}</b>`), 'check')).join('') : '');
 };

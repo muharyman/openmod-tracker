@@ -4,24 +4,23 @@
 
 // The profile of one tool: what it is, where it stands among all tools, and then the numbers behind it.
 
-import { $, addDays, addMonths, change, contents, day, esc, jumps, many, month, monthShort, num, part, percent, round, sum, versus } from './ui.js';
-import { about, ANSWERS, BY, CHECKS, checkUrl, commands, days, details, ecosystem, findTools, installMonths, LICENCE_GROUPS, licenceName, links, placeOf, PRESETS, rank, site, standing, TASKS, TOOLS, WEIGHTS, world } from './data.js';
+import { $, $$, addDays, change, contents, day, esc, jumps, many, month, monthShort, num, part, percent, round, sum, versus } from './ui.js';
+import { count, cut, daysBetween, stillOpen, summary, yearsBefore } from './history.js';
+import { about, ANSWERS, BY, CHECKS, checkUrl, commands, days, details, ecosystem, findTools, installMonths, LICENCE_GROUPS, licenceName, links, placeOf, site, standing, TASKS, TOOLS, WEIGHTS, WORK, world } from './data.js';
 import { bars, choice, disclosed, KINDS, legend, lists, monthMarks, press, rows, spread, strip, watch, worldMap } from './charts.js';
 import { AXES, COLOURS, GROUPS, missing, point, state as chosen } from './list.js';
 import { MEANS } from './questions.js';
 import { compareButton } from './pick.js';
 
 const REPO = 'https://github.com/open-energy-transition/openmod-tracker';
-const LAST_MONTH = site.end.slice(0, 7);
 
 // ------------------------------------------------------------------ The head of the page
 
 const highlight = (t) => `<button type="button" class="btn second" data-mine aria-pressed="${chosen.mine === t.slug}">${chosen.mine === t.slug ? 'Highlighted in all charts' : 'Highlight in all charts'}</button>`;
 const hero = (t) => {
-  const place = rank(PRESETS.balanced.weights).find((r) => r.t === t).place;
   const facts = [
     ['Language', esc(t.language ?? 'Not detected')], ['Licence', esc(licenceName(t))], t.tasks.length && ['Task', t.tasks.map((k) => `<a href="#tools-${k}">${TASKS[k].name}</a>`).join(', ')],
-    ['Public since', month(t.created)], t.release && ['Last release', day(t.release)], ['Balanced score', `<a href="#tools-balanced">place ${place} of ${TOOLS.length}</a>`],
+    ['Public since', month(t.created)], t.release && ['Last release', day(t.release)],
   ].filter(Boolean);
   return `<div class="intro"><div class="panel"><h1><i class="chip ${t.family}"></i>${esc(t.name)}</h1><div class="go">${highlight(t)}${compareButton(t.slug)}</div></div>
   <div class="who"><p>${esc(about(t))}</p><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}<div><dt>Links</dt><dd>${links(t).map(({ name, url }) => `<a href="${url}">${name}</a>`).join(', ')}</dd></div></dl></div></div>`;
@@ -67,75 +66,93 @@ const answers = (t) => part('glance', 'In words', '<p>What the numbers mean for 
     return `<li><h3>${name}</h3><div><strong>${esc(verdict)}</strong><p>${esc(why)}${note ? ` ${note}` : ''}</p></div>${picture}</li>`;
   }).join('')}</ul>`);
 
+// ------------------------------------------------------------------ The period that somebody chooses
+
+// The work over time, the response times and the people are three views of the same days, with or without bots.
+
+const SPANS = { m12: '1 year', m36: '3 years', m0: 'Since the start', own: 'Own dates' };
+/** The first and the last day of the period. */
+const period = (h, { span, own }) => {
+  if (span === 'own') return own.toSorted();
+  const from = span === 'm0' ? h.start : addDays(yearsBefore(site.end, span.slice(1) / 12), 1);
+  return [from > h.start ? from : h.start, site.end];
+};
+/** The period at the end of a sentence. */
+const inWords = (h, state) => { const [from, to] = period(h, state); return { m12: 'in the past year', m36: 'in the past 3 years', m0: `since ${month(from)}` }[state.span] ?? (from === to ? `on ${day(from)}` : `from ${day(from)} to ${day(to)}`); };
+
+const dated = (h, i, name) => `<label><span>${name}</span><input class="box" type="date" data-own="${i}" min="${h.start}" max="${site.end}"></label>`;
+/** What picks the period. It stands in each of the three parts, and a change in one of them changes all. */
+const picker = (h) => `<div class="when"><div>${choice('span', 'Period', SPANS)}<p class="dates">${dated(h, 0, 'From')}${dated(h, 1, 'to')}</p></div><label class="tick"><input type="checkbox" data-bots><span>With bots</span></label></div>`;
+
 // ------------------------------------------------------------------ Work over time
 
-const PER = { month: 'Per month', year: 'Per year', added: 'Added up' };
-const SPANS = { m12: '1 year', m36: '3 years', m0: 'Since the start' };
-const CHARTS = [...KINDS, { key: 'stars', name: 'New stars' }, { key: 'forks', name: 'New forks' }];
-const of = (period, key) => (key === 'talk' ? period.comments + period.reviews : period[key]);
-const series = (d, key) => {
-  const n = Math.max(...Object.values(d.monthly).filter(Array.isArray).map((a) => a.length)), get = (k) => d.monthly[k] ?? Array(n).fill(0);
-  return key === 'talk' ? get('comments').map((v, i) => v + get('reviews')[i]) : get(key);
-};
-
+const PER = { day: 'Per day', week: 'Per week', month: 'Per month', year: 'Per year', added: 'Added up' };
+const ROWS = 1100; // The table holds three years of days. More of them would take seconds to show.
+const CHARTS = [...KINDS, { key: 'stars', name: 'New stars' }, { key: 'forks', name: 'New forks' }].map(({ key, name }) => ({ name, of: key === 'talk' ? ['comments', 'reviews'] : [key] }));
 const OPEN = [{ key: 'issues', name: 'Open issues' }, { key: 'pulls', name: 'Open pull requests' }];
 
-/**
- * What the bars show of a series of months that begins in `start`: the last `n` months, each calendar year, or the
- * running total. `level` says that the values are not amounts, so that a year has the value at its end. `ends` lists the
- * last month of each bar.
- */
-const view = (start, all, per, n = all.length, level = false) => {
-  if (per === 'year') {
-    const years = {}, ends = {};
-    all.forEach((v, i) => { const y = addMonths(start, i).slice(0, 4); years[y] = level ? v : (years[y] ?? 0) + v; ends[y] = i; });
-    const names = Object.keys(years);
-    return { shown: Object.values(years), label: (i) => names[i], when: (i) => names[i], marks: names.map((name, i) => [i, name]), ends: Object.values(ends) };
-  }
-  let total = 0;
-  const from = all.length - n, at = (i) => addMonths(start, from + i);
-  return { shown: (per === 'added' && !level ? all.map((v) => (total += v)) : all).slice(from), label: (i) => month(at(i)), when: (i) => monthShort(at(i)), marks: monthMarks(at(0), n), ends: Array.from({ length: n }, (_, i) => from + i) };
+/** What a day, a week, a month and a year is called, and when it was. */
+const UNITS = {
+  day: { name: day, when: (d) => `on ${day(d)}` },
+  week: { name: (d) => `Week of ${day(d)}`, when: (d) => `in the week of ${day(d)}` },
+  month: { name: month, when: (d) => `in ${monthShort(d)}` },
+  year: { name: (d) => d.slice(0, 4), when: (d) => `in ${d.slice(0, 4)}` },
+};
+const dayShort = (d) => day(d).slice(0, -5);
+/** Labels below the bars: the years of a long time, the months of a shorter one, or the days of a few weeks. */
+const marksOf = (units, unit) => {
+  const long = daysBetween(units[0].first, units.at(-1).last), by = unit === 'year' || long > 430 ? 'year' : unit === 'month' || long > 62 ? 'month' : 'day';
+  const [n, write] = { year: [4, ({ last }) => last.slice(0, 4)], month: [7, ({ last }) => monthShort(last)], day: [10, ({ first }) => dayShort(first)] }[by];
+  return units.flatMap((u, i) => ((i ? units[i - 1].last.slice(0, n) !== u.last.slice(0, n) : unit === by || by === 'day') ? [[i, write(u)]] : []));
 };
 
-const workTitle = (t, d) => {
+const workTitle = (t, h) => {
   if (t.work > t.workBefore * 1.1) return 'Busier than the year before';
   if (t.work && t.work < t.workBefore * .9) return 'Quieter than the year before';
   if (t.work) return 'As busy as the year before';
-  const all = [...KINDS].map(({ key }) => series(d, key)), last = all[0].map((_, i) => sum(all.map((s) => s[i]))).findLastIndex(Boolean);
-  return last < 0 ? 'No work that we can see' : `Quiet since ${month(addMonths(d.monthly.start, last))}`;
+  const last = h.events.findLast((e) => WORK.includes(e.kind) && !e.who?.bot);
+  return last ? `Quiet since ${month(last.day)}` : 'No work that we can see';
 };
 
-const work = (t, d, span) => part('work', 'Work over time', `<p class="answer"><b>${workTitle(t, d)}.</b> We leave out bots. The bars are calendar months or years, and ${month(LAST_MONTH)} ends on the ${+site.end.slice(8)}th.</p>`,
-  `<div class="picks">${choice('per', 'Count', PER, 'month')}${choice('span', 'Period', SPANS, `m${span}`)}</div>
-  <div class="charts" id="charts"></div>${d.open ? `<div class="charts half" id="open"></div>${d.open.known < series(d, 'commits').length ? `<p class="note">Fainter columns show the most there can be. Since ${month(addMonths(d.monthly.start, d.open.known))} our data does not see when an older issue or pull request gets closed.</p>` : ''}` : ''}
-  <details class="numbers" id="numbers"><summary>All months as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Work in each month"></div></details>`);
+const work = (t, h) => part('work', 'Work over time', `<p class="answer"><b>${workTitle(t, h)}.</b> The numbers run until ${day(site.end)}. Fainter bars are not complete.</p>`,
+  `<div class="picks">${choice('per', 'Count', PER)}${picker(h)}</div>
+  <div class="charts" id="charts"></div><div class="charts half" id="open"></div>
+  ${h.known ? `<p class="note" id="unsure">After ${day(h.known)} our data does not see when an older issue or pull request gets closed. The fainter columns show the most that can be open.</p>` : ''}
+  <details class="numbers" id="numbers"><summary>These numbers as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Work over time"></div></details>`);
 
-const drawWork = (root, t, d, { span, per }) => {
-  const { start } = d.monthly, months = series(d, 'commits').length, n = Math.min(months, span || months), added = per === 'added', yearly = per === 'year', [today] = day(site.end).split(/ (?=\d{4})/);
-  $('[data-span]', root).parentElement.hidden = yearly; // Years always show the whole history.
-  $('#charts', root).innerHTML = CHARTS.map(({ key, name }) => {
-    const { shown, label, when, marks } = view(start, series(d, key), per, n), full = shown.at(-2), past = !yearly && !added && span === 12;
-    const number = past ? of(t.year, key) : yearly ? full ?? shown[0] : added ? shown.at(-1) : sum(shown);
-    const period = past ? `in the past year, ${versus(number, of(t.before, key))}` : !yearly ? `since ${added ? month(start) : label(0)}` : full == null ? `in ${label(0)} until ${today}` : `in ${label(shown.length - 2)}, ${versus(full, shown.at(-3), `in ${label(shown.length - 2) - 1}`)}`;
-    const most = Math.max(...shown);
-    return `<div class="cell"><h3>${name}</h3><p class="def"><b class="fig">${num(number)}</b> ${period}</p>${bars(shown, { axis: added ? `${name}, added up` : `${name} per ${per}`, label: (i) => `${label(i)}${yearly && i === shown.length - 1 ? `, until ${today}` : ''}`, text: (v) => `${num(v)}${added ? ' in all' : ''}`, says: `${name}: ${num(number)} ${period}`, marks, tall: 130, part: !added })}${most && !added ? `<small>Most in a ${per}: ${num(most)} in ${when(shown.indexOf(most))}</small>` : ''}</div>`;
-  }).join('');
-  if (d.open) $('#open', root).innerHTML = OPEN.filter(({ key }) => d.open[key]).map(({ key, name }) => {
-    const all = d.open[key], { known } = d.open, { shown, label, when, marks, ends } = view(start, all, per, n, true), sure = shown.filter((_, i) => ends[i] < known), most = Math.max(0, ...sure);
-    const last = addMonths(start, known - 1), now = `${last === LAST_MONTH ? `on ${day(site.end)}` : `at the end of ${month(last)}`}, ${versus(all[known - 1], all[known - 13], `at the end of ${monthShort(addMonths(last, -12))}`)}`;
-    return `<div class="cell"><h3>${name}</h3><p class="def">${known ? `<b class="fig">${num(all[known - 1])}</b> ${now}` : 'Too new for a number that we can trust.'}</p>${bars(shown, { axis: `Open at the end of the ${yearly ? 'year' : 'month'}`, label: (i) => (i === shown.length - 1 ? day(site.end) : `End of ${label(i)}`), text: (v, i) => `${ends[i] < known ? '' : 'at most '}${num(v)} open`, says: `${name}${known ? `: ${num(all[known - 1])} ${now}` : ''}`, marks, tall: 130, part: ends.flatMap((end, i) => (end < known ? [] : [i])) })}${most ? `<small>Most: ${num(most)} in ${when(sure.lastIndexOf(most))}</small>` : ''}</div>`;
-  }).join('');
-};
-const fillTable = (box, d) => {
-  const open = OPEN.filter(({ key }) => d.open?.[key]), all = [...CHARTS.map(({ key }) => series(d, key)), ...open.map(({ key }) => d.open[key])], n = all[0].length;
-  box.innerHTML = `<table><thead><tr><th scope="col">Month</th>${[...CHARTS, ...open].map((c) => `<th scope="col">${c.name}</th>`).join('')}</tr></thead><tbody>${Array.from({ length: n }, (_, i) => n - 1 - i).map((i) => `<tr><th scope="row">${month(addMonths(d.monthly.start, i))}</th>${all.map((s, j) => (j >= CHARTS.length && i >= d.open.known ? `<td class="none">at most ${num(s[i])}</td>` : `<td>${num(s[i])}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
+/** Draw the charts. Returns a function that writes their numbers as a table. */
+const drawWork = (root, h, state) => {
+  const { per, span, bots } = state, added = per === 'added', yearly = per === 'year';
+  const [from, to] = yearly ? [h.start, site.end] : period(h, state), unit = !added ? per : daysBetween(from, to) > 100 ? 'month' : 'day', units = cut(from, to, unit, h.start), { name: write, when } = UNITS[unit];
+  // The past year begins within a month. Its first bar would show a few days only, so it is left out. The number above the chart counts them.
+  if (span !== 'own' && units.length > 1 && !units[0].whole) units.shift();
+  const label = (i) => { const { first, last, whole } = units[i]; return `${write(first)}${whole ? '' : `, ${dayShort(first)} to ${dayShort(last)}`}`; };
+  const marks = marksOf(units, unit), some = units.flatMap(({ whole }, i) => (whole ? [] : [i])), wide = units.length > 180 ? 'one' : units.length > 60 ? 'half' : '';
+  $('#s-work .when > div', root).hidden = yearly; // Years always show the whole history.
+  const all = CHARTS.map(({ name, of }) => {
+    const both = count(h, of, units, bots), shown = added ? both.added : both.each, most = Math.max(...shown), between = (first, last) => count(h, of, [{ first, last }], bots).each[0];
+    let number = between(from, to), then = inWords(h, state);
+    if (added) { number = shown.at(-1); then = `since ${month(h.start)}${to < site.end ? ` until ${day(to)}` : ''}`; }
+    else if (yearly) { const i = Math.max(0, units.findLastIndex((u) => u.whole)); number = shown[i]; then = `in ${label(i)}${units[i].whole ? `, ${versus(number, shown[i - 1], `in ${label(i) - 1}`)}` : ''}`; }
+    else if (span === 'm12') then += `, ${versus(number, between(addDays(yearsBefore(site.end, 2), 1), yearsBefore(site.end, 1)))}`;
+    return { name, shown, html: `<div class="cell"><h3>${name}</h3><p class="def"><b class="fig">${num(number)}</b> ${then}</p>${bars(shown, { axis: added ? `${name}, added up` : `${name} per ${unit}`, label, text: (v) => `${num(v)}${added ? ' in all' : ''}`, says: `${name}: ${num(number)} ${then}`, marks, tall: 130, part: added ? [] : some })}${most && !added ? `<small>Most in a ${unit}: ${num(most)} ${when(units[shown.indexOf(most)].first)}</small>` : ''}</div>` };
+  });
+  const known = h.known && h.known < to ? h.known : to, unsure = units.flatMap(({ last }, i) => (last > known ? [i] : []));
+  const still = OPEN.filter(({ key }) => h.events.some((e) => e.kind === key)).map(({ key, name }) => {
+    const shown = stillOpen(h, key, units, bots), on = (last) => stillOpen(h, key, [{ last }], bots)[0], before = yearsBefore(known, 1), sure = shown.slice(0, units.length - unsure.length), most = Math.max(0, ...sure);
+    const now = known >= from ? `<b class="fig">${num(on(known))}</b> on ${day(known)}, ${versus(on(known), on(before), `on ${day(before)}`)}` : `At most <b class="fig">${num(on(to))}</b> on ${day(to)}`;
+    return { name, shown, html: `<div class="cell"><h3>${name}</h3><p class="def">${now}</p>${bars(shown, { axis: `Open at the end of the ${unit}`, label: (i) => day(units[i].last), text: (v, i) => `${unsure.includes(i) ? 'at most ' : ''}${num(v)} open`, says: `${name}: ${now.replace(/<.*?>/g, '')}`, marks, tall: 130, part: unsure })}${most > on(known) ? `<small>Most: ${num(most)} ${when(units[sure.lastIndexOf(most)].first)}</small>` : ''}</div>` };
+  });
+  $('#charts', root).className = `charts ${wide}`; $('#charts', root).innerHTML = all.map(({ html }) => html).join('');
+  $('#open', root).className = `charts ${wide || 'half'}`; $('#open', root).innerHTML = still.map(({ html }) => html).join('');
+  if (h.known) $('#unsure', root).hidden = !still.length || !unsure.length;
+  return () => `<table><thead><tr><th scope="col">${unit[0].toUpperCase()}${unit.slice(1)}</th>${[...all, ...still].map(({ name }) => `<th scope="col">${name}</th>`).join('')}</tr></thead><tbody>${units.map((_, i) => `<tr><th scope="row">${label(i)}</th>${all.map(({ shown }) => `<td>${num(shown[i])}</td>`).join('')}${still.map(({ shown }) => (unsure.includes(i) ? `<td class="none">at most ${num(shown[i])}</td>` : `<td>${num(shown[i])}</td>`)).join('')}</tr>`).reverse().slice(0, ROWS).join('')}</tbody></table>${units.length > ROWS ? `<p class="note">The table ends here. Choose your own dates to see an older ${unit}.</p>` : ''}`;
 };
 
 // ------------------------------------------------------------------ How fast people get an answer
 
 const DAYS = ['1 day', '1 week', '1 month', '3 months', '1 year', 'longer']; // Each one is the longest time in its group.
 const TALK = ['none', '1 or 2', '3 to 5', '6 to 10', '11 to 20', 'more'];
-const TIMES = { year: 'Past year', all: 'All years' };
 const REPLIES = [
   { key: 'merge', name: 'Time until a pull request is merged', names: DAYS, one: 'merged pull request', along: 'Merged within', half: (v) => `Half within ${days(v).replace('less than ', '')}` },
   { key: 'close', name: 'Time until an issue is closed', names: DAYS, one: 'closed issue', along: 'Closed within', half: (v) => `Half within ${days(v).replace('less than ', '')}` },
@@ -145,25 +162,25 @@ const REPLIES = [
 
 const upTo = (v) => days(v).replace(/^(?!less).*/, '$& or less');
 const repliesTitle = (p) => (p.merge?.n >= 5 ? `Half of the merged pull requests took ${upTo(p.merge.median)}.` : p.close?.n >= 5 ? `Half of the closed issues took ${upTo(p.close.median)}.` : '');
-const replies = (time) => part('replies', 'Response times', '<p class="answer"><b id="replies-title"></b> This is what you can expect when you report a mistake or offer a change.</p>',
-  `<div class="picks">${choice('time', 'Period', TIMES, time)}${legend([{ name: 'This tool', colour: 'var(--data)' }, { name: 'All tools, all years', colour: 'var(--rest)' }])}</div>
+const replies = (h) => part('replies', 'Response times', '<p class="answer"><b id="replies-title"></b> This is what you can expect when you report a mistake or offer a change.</p>',
+  `<div class="picks">${picker(h)}${legend([{ name: 'This tool', colour: 'var(--data)' }, { name: 'All tools, all years', colour: 'var(--rest)' }])}</div>
   <div class="spreads" id="spreads"></div>`);
-const drawReplies = (root, d, time) => {
-  const p = d[time], { typical } = ecosystem, few = time === 'year' ? 'in the past year' : 'so far';
+const drawReplies = (root, h, state, p) => {
+  const typical = ecosystem[state.bots ? 'typicalWithBots' : 'typical'];
   $('#replies-title', root).textContent = repliesTitle(p);
-  $('#spreads', root).innerHTML = REPLIES.map(({ key, name, names, one, along, half }) => `<div class="cell"><h3>${name}</h3>${p[key]?.n >= 5 ? `<p class="def">${half(p[key].median)}, all tools: ${key === 'merge' || key === 'close' ? days(typical[key].median) : round(typical[key].median)}</p>${spread(p[key], typical[key], names, { up: `Share of ${one}s, out of ${num(p[key].n)}`, along })}` : `<p class="def">${p[key] ? `Only ${many(p[key].n, one)}` : `No ${one}`} ${few}, too few to draw.</p>`}</div>`).join('')
+  $('#spreads', root).innerHTML = REPLIES.map(({ key, name, names, one, along, half }) => `<div class="cell"><h3>${name}</h3>${p[key]?.n >= 5 ? `<p class="def">${half(p[key].median)}, all tools: ${key === 'merge' || key === 'close' ? days(typical[key].median) : round(typical[key].median)}</p>${spread(p[key], typical[key], names, { up: `Share of ${one}s, out of ${num(p[key].n)}`, along })}` : `<p class="def">${p[key] ? `Only ${many(p[key].n, one)}` : `No ${one}`} ${inWords(h, state)}, too few to draw.</p>`}</div>`).join('')
     + (p.reviewed ? `<div class="cell reviewed"><h3>Share of finished pull requests with a review</h3>${rows([{ name: 'This tool', value: p.reviewed.n / p.reviewed.of }, { name: 'All tools', value: typical.reviewed.n / typical.reviewed.of }], { top: 1, text: (r) => percent(r.value) })}<small>${num(p.reviewed.n)} of ${num(p.reviewed.of)}</small></div>` : '');
 };
 
 // ------------------------------------------------------------------ The people
 
-const people = (time) => part('people', 'People', '<p class="answer"><b id="people-title"></b> The names are those on the platform that hosts the code.</p>',
-  `<div class="picks">${choice('time', 'Period', TIMES, time)}${legend(KINDS)}</div><div class="two-up" id="people"></div>`);
-const drawPeople = (root, d, time) => {
-  const p = d[time], total = (values) => num(sum(values));
-  $('#people-title', root).textContent = `${many(p.people, 'person', 'people')} took part ${time === 'year' ? 'in the past year' : `since ${d.monthly.start.slice(0, 4)}`}.`;
-  $('#people', root).innerHTML = `<div class="cell"><h3>${p.people > 10 ? 'The ten most active' : 'Contributors'}</h3>${p.contributors.length ? rows(p.contributors.map(([name, ...values]) => ({ name, values })), { kinds: KINDS, text: (r) => total(r.values) }) : '<p class="def">Nobody in this period.</p>'}${p.contributors.some(([name]) => name.endsWith('@…')) ? '<p class="note">A name with @… is the start of the email address in a commit without an account.</p>' : ''}</div>
-  <div class="cell"><h3>Organisations</h3>${p.organisations.length ? rows(p.organisations.map(([name, n, ...values]) => ({ name, values, n })), { kinds: KINDS, text: (r) => total(r.values), cls: 'wide' }) : '<p class="def">None of them says where they work.</p>'}<p class="note">Only people who name their employer count here.</p></div>`;
+const people = (h) => part('people', 'People', '<p class="answer"><b id="people-title"></b> The names are those on the platform that hosts the code.</p>',
+  `<div class="picks">${picker(h)}${legend(KINDS)}</div><div class="two-up" id="people"></div>`);
+const drawPeople = (root, t, h, state, p) => {
+  const total = (r) => num(sum(r.values)), bots = p.people.filter((r) => r.key.bot).length, top = p.people.slice(0, 10), { origin } = new URL(t.url);
+  $('#people-title', root).textContent = `${many(p.people.length - bots, 'person', 'people')}${bots ? ` and ${many(bots, 'bot')}` : ''} took part ${inWords(h, state)}.`;
+  $('#people', root).innerHTML = `<div class="cell"><h3>${p.people.length > 10 ? 'The ten most active' : 'Contributors'}</h3>${top.length ? rows(top.map(({ key, values }) => ({ name: key.name, values, href: key.account && `${origin}/${encodeURIComponent(key.name)}` })), { kinds: KINDS, text: total }) : '<p class="def">Nobody in this period.</p>'}${top.some((r) => r.key.name.endsWith('@…')) ? '<p class="note">A name with @… is the start of the email address in a commit without an account.</p>' : ''}</div>
+  <div class="cell"><h3>Organisations</h3>${p.employers.length ? rows(p.employers.slice(0, 5).map(({ key, values }) => ({ name: key, values })), { kinds: KINDS, text: total, cls: 'wide' }) : '<p class="def">None of them says where they work.</p>'}<p class="note">Only people who name their employer count here.</p></div>`;
 };
 
 const MAPPED = 10; // Fewer people do not make a map.
@@ -175,19 +192,28 @@ const users = (u, map, drawn) => {
 
 // ------------------------------------------------------------------ Installs
 
+/** The installs as the bars show them: of each month, of each calendar year, or added up. */
+const view = (values, per) => {
+  let total = 0;
+  if (per !== 'year') return { shown: per === 'added' ? values.map((v) => (total += v)) : values, label: (i) => month(installMonths[i]), marks: monthMarks(installMonths[0], values.length) };
+  const years = {};
+  values.forEach((v, i) => { const y = installMonths[i].slice(0, 4); years[y] = (years[y] ?? 0) + v; });
+  const names = Object.keys(years);
+  return { shown: Object.values(years), label: (i) => names[i], marks: names.map((name, i) => [i, name]) };
+};
 /** The ten most installed tools of each month, on average. */
 const TEN = installMonths.map((_, i) => sum(TOOLS.map((t) => t.installs?.[i] ?? 0).sort((a, b) => b - a).slice(0, 10)) / 10);
 
 const installs = (t) => {
   const mine = t.installs.map((v) => v ?? 0), now = sum(mine.slice(-12)), before = sum(mine.slice(-24, -12));
   return part('installs', 'Installs', `<p class="answer"><b>${now ? `Installs ${change(now, before).replace(/^none before$/, 'began this year')}` : 'No installs in the past year'}.</b> Package installs until ${month(installMonths.at(-1))}. Each chart has its own scale.</p>`,
-    `<div class="picks">${choice('pace', 'Count of installs', PER, 'month')}</div><div class="charts half" id="paces"></div>
+    `<div class="picks">${choice('pace', 'Count of installs', { month: PER.month, year: PER.year, added: PER.added }, 'month')}</div><div class="charts half" id="paces"></div>
     ${t.downloads ? `<p class="note">A second source reports ${many(t.downloads, 'install')} for the latest month. The table of tools uses that number.</p>` : ''}`);
 };
 const drawInstalls = (box, t, per) => {
   const [first, last] = [installMonths[0], installMonths.at(-1)], added = per === 'added', yearly = per === 'year', name3 = (m) => monthShort(m).slice(0, 3);
   box.innerHTML = [[esc(t.name), t.installs.map((v) => v ?? 0), 'var(--data)'], ['Average of the ten most installed tools', TEN, 'var(--rest)']].map(([name, values, colour]) => {
-    const { shown, label, marks } = view(first, values, per), year = sum(values.slice(-12)), end = shown.length - 1, ends = { 0: `from ${name3(first)}`, [end]: `to ${name3(last)}` };
+    const { shown, label, marks } = view(values, per), year = sum(values.slice(-12)), end = shown.length - 1, ends = { 0: `from ${name3(first)}`, [end]: `to ${name3(last)}` };
     const head = added ? `<b class="fig">${num(shown[end])}</b> since ${month(first)}` : `<b class="fig">${num(year)}</b> in 12 months, ${versus(year, sum(values.slice(-24, -12)), 'the 12 months before')}`;
     return `<div class="cell"><h3>${name}</h3><p class="def">${head}</p>${bars(shown, { axis: added ? 'Installs, added up' : `Installs per ${per}`, label: (i) => `${label(i)}${yearly && ends[i] ? `, ${ends[i]}` : ''}`, text: (v) => `${many(v, 'install')}${added ? ' in all' : ''}`, says: `${name}: ${num(year)} installs in 12 months`, marks: yearly ? marks.map(([i, y]) => [i, `${y}\n${ends[i] ?? ''}`]) : marks, tall: 170, part: yearly ? [0, end] : false, written: yearly, colour, pale: `color-mix(in srgb, ${colour} 45%, var(--page))` })}<small>${month(last)}: ${num(values.at(-1))}, ${versus(values.at(-1), values.at(-2), `in ${month(installMonths.at(-2))}`)}</small></div>`;
   }).join('');
@@ -236,26 +262,50 @@ export const show = (main, rest) => {
   const first = { weeks: 'Past year', stands: 'Where it stands', glance: 'In words' };
   jump.name(first);
 
-  const state = { span: t.work ? 12 : 0, per: 'month', time: 'year' };
+  const state = { span: t.work ? 'm12' : 'm0', own: null, per: 'month', bots: false };
   ready = Promise.all([details(t), world()]).then(([d, places]) => {
     if (!root.isConnected) return;
     if (d.users.located >= MAPPED) map = worldMap(places, d.users.countries, { across: Math.max(300, $('.stands', root).clientWidth) }); // As wide as the stage.
-    const some = d.monthly.start != null, group = d.all.people > 0, answered = REPLIES.some(({ key }) => d.all[key]?.n >= 5);
-    if (!d.year.people) state.time = 'all';
-    evidence.innerHTML = (some ? work(t, d, state.span) : '') + (answered ? replies(state.time) : '') + (group ? people(state.time) : '') + (d.users.total ? users(d.users, places, map) : '') + (t.installs ? installs(t) : '') + (d.security && t.security != null ? security(t, d) : '') + (d.related.length > 1 ? neighbours(t, d) : '');
+    const h = d.history, ever = h && summary(h, h.start, site.end), group = ever?.people.length > 0, answered = ever && REPLIES.some(({ key }) => ever[key]?.n >= 5);
+    evidence.innerHTML = (h ? work(t, h) : '') + (answered ? replies(h) : '') + (group ? people(h) : '') + (d.users.total ? users(d.users, places, map) : '') + (t.installs ? installs(t) : '') + (d.security && t.security != null ? security(t, d) : '') + (d.related.length > 1 ? neighbours(t, d) : '');
     jump.name({ ...first, work: 'Work over time', replies: 'Response times', people: 'People', users: 'Users', installs: 'Installs', security: 'Security', near: 'Related tools', wrong: 'Report a mistake' });
-    if (some) drawWork(root, t, d, state);
     if (t.installs) drawInstalls($('#paces', root), t, 'month');
-    if (answered) drawReplies(root, d, state.time);
-    if (group) drawPeople(root, d, state.time);
+    let table = null;
+    const fill = () => { if ($('#numbers', root).open) $('#numbers .scroll', root).innerHTML = table(); };
+    const draw = () => {
+      press(root, 'per', state.per); press(root, 'span', state.span);
+      $$('.dates', root).forEach((el) => { el.hidden = state.span !== 'own'; });
+      $$('[data-own]', root).forEach((el) => { if (el !== document.activeElement) el.value = state.own?.[el.dataset.own] ?? ''; });
+      $$('[data-bots]', root).forEach((el) => { el.checked = state.bots; });
+      table = drawWork(root, h, state);
+      fill();
+      const p = summary(h, ...period(h, state), state.bots);
+      if (answered) drawReplies(root, h, state, p);
+      if (group) drawPeople(root, t, h, state, p);
+    };
+    if (h) draw();
+    /** Change what the charts show. What somebody used stays where it is, although the parts above it may get longer. */
+    const set = (el, changes) => {
+      const { top } = el.getBoundingClientRect();
+      Object.assign(state, changes);
+      draw();
+      scrollBy({ top: el.getBoundingClientRect().top - top, behavior: 'instant' });
+    };
     root.addEventListener('click', (e) => {
-      const { span, per, pace, time } = e.target.closest('button')?.dataset ?? {};
-      if (span) { state.span = +span.slice(1); press(root, 'span', span); drawWork(root, t, d, state); }
-      if (per) { state.per = per; press(root, 'per', per); drawWork(root, t, d, state); }
+      const b = e.target.closest('button'), { span, per, pace } = b?.dataset ?? {};
+      if (per) set(b, { per });
+      if (span) set(b, { span, own: span === 'own' ? state.own ?? period(h, state) : state.own }); // They begin with what the charts show now.
       if (pace) { press(root, 'pace', pace); drawInstalls($('#paces', root), t, pace); }
-      if (time) { state.time = time; press(root, 'time', time); if (answered) drawReplies(root, d, time); drawPeople(root, d, time); }
     });
-    $('#numbers', root)?.addEventListener('toggle', (e) => { const box = $('.scroll', e.target); if (!box.innerHTML) fillTable(box, d); });
+    /** The day itself, or the nearest one with data. */
+    const near = (d) => [h.start, d, site.end].sort()[1], write = (el, d) => set(el, { own: state.own.with(el.dataset.own, d) });
+    root.addEventListener('change', ({ target: el }) => {
+      if ('bots' in el.dataset) set(el, { bots: el.checked });
+      if ('own' in el.dataset && el.value === near(el.value)) write(el, el.value);
+    });
+    // A date that is not in the data or not complete is put right when somebody leaves the field, so that nothing jumps while they type.
+    root.addEventListener('focusout', ({ target: el }) => { if ('own' in el.dataset && el.value !== near(el.value)) write(el, near(el.value || state.own[el.dataset.own])); });
+    $('#numbers', root)?.addEventListener('toggle', fill);
   }).catch((error) => {
     console.error(error);
     if (root.isConnected) evidence.innerHTML = `<div class="wait"><h2>The history did not load</h2><p>Check your connection, then <a href="${esc(location.href)}" data-again>load the page again</a>.</p></div>`;

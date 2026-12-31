@@ -13,7 +13,7 @@ This script is the only place that knows the layout of the back-end output.
 It reads the CSV files, never writes to them, and stores in `website/public/data`:
 
 - `site.json`: one summary per tool and the figures for the whole ecosystem, read on every page.
-- `details-<n>.json`: the long history of about twenty tools each, read when a tool profile is opened.
+- `tool-<slug>.json`: everything that happened on the repository of one tool, read when its page is opened.
 
 These files are not in git. Every deployment makes them again. To open the website on your own computer:
 
@@ -49,15 +49,17 @@ PAID_LANGUAGES = ["GAMS", "MATLAB", "JetBrains MPS", "PowerBuilder", "AMPL"]
 
 #: Kinds of work on a repository, in the order the website shows them.
 WORK = ["commits", "pulls", "issues", "comments", "reviews"]
+#: Everything that we count, in the order that `history` and `website/public/js/history.js` share.
+KINDS = [*WORK, "stars", "forks"]
 #: Upper edges, in days, of the bins for the time it takes to merge or close something.
 DAY_BINS = [1, 7, 30, 90, 365, np.inf]
 #: Upper edges of the bins for the number of comments and reviews an item receives.
 TALK_BINS = [0, 2, 5, 10, 20, np.inf]
 #: The first calendar year in the numbers per year.
 FIRST_YEAR = 2012
-#: The last month in which the user analysis saw every closing on GitHub. It read all repositories in full on
-#: 28 May 2026. Since then it only adds new issues and pull requests, so older ones that were closed stay open.
-LAST_FULL = pd.Period("2026-05", "M")
+#: The day on which the user analysis read all repositories on GitHub in full. Since then it only adds new issues and
+#: pull requests, so older ones that were closed stay open.
+LAST_FULL = "2026-05-28"
 
 #: Free text that people put in the company field, but that does not name an organisation.
 NOT_ORGANISATIONS = (
@@ -107,8 +109,6 @@ ACRONYMS = (
     "fzj gmbh gsi ibm iea ieg iee iiasa iit inc. irena kaist kit kth ku lbnl mit nasa ncepu nit nrel ntnu "
     "ntua oecd pik psi rmi rte rwth sgcc sjtu tno tu tuhh ucl ucla ucsd uk un us usa ustc vtt"
 ).split()
-
-N_DETAIL_FILES = 12
 
 
 def read(name: str) -> pd.DataFrame:
@@ -182,15 +182,15 @@ def licence_group(licence: str | None) -> str:
 
 
 def load_interactions(path: Path = USER_DIR / "repo_interactions.csv") -> pd.DataFrame:
-    """Load everything people did on the repositories, once each.
+    """Load everything that people and bots did on the repositories, once each.
 
     Args:
         path: Path to the interactions CSV.
 
     Returns:
-        One row per interaction, without repeated rows and without bots, with the columns
-        `username`, `kind`, `item` (`pr` or `issue`), `number`, `created`, `done` (merged or closed),
-        `closed_at` (closed or merged) and `repo`.
+        One row per interaction, without repeated rows, with the columns `username`, `bot`, `kind`,
+        `item` (`pr` or `issue`), `number`, `created`, `done` (merged or closed), `closed_at` (closed or
+        merged) and `repo`.
     """
     df = pd.read_csv(
         path,
@@ -200,7 +200,8 @@ def load_interactions(path: Path = USER_DIR / "repo_interactions.csv") -> pd.Dat
     df["repo"] = df["repo"].str.lower()
     # Commits whose author has no account have no username. They are still commits.
     named = df["username"].notna() | (df["interaction"] == "commit")
-    df = df[named & ~df["username"].str.contains(BOTS, case=False, na=False)].copy()
+    df = df[named].copy()
+    df["bot"] = df["username"].str.contains(BOTS, case=False, na=False).astype(bool)
 
     kind = pd.Series(pd.NA, index=df.index, dtype="string")
     author = df["subtype"] == "author"
@@ -224,7 +225,7 @@ def load_interactions(path: Path = USER_DIR / "repo_interactions.csv") -> pd.Dat
         .sort_values(["closed_at", "created"], na_position="first")
         .drop_duplicates(["repo", "kind", "number"], keep="last")
     )
-    columns = "username kind item number created done closed_at repo".split()
+    columns = "username bot kind item number created done closed_at repo".split()
     return (
         pd.concat([df[~is_item], items])[columns]
         # Plain objects are faster to group than the string type.
@@ -263,33 +264,6 @@ def monthly_counts(
     table = df.groupby([month, "kind"]).size().unstack(fill_value=0).reindex(months)
     table = table.fillna(0).astype(int)
     return str(months[0]), {kind: table[kind].tolist() for kind in table.columns}
-
-
-def still_open(df: pd.DataFrame, end: pd.Timestamp) -> dict | None:
-    """Count the issues and pull requests of one repository that were open at the end of each month.
-
-    Args:
-        df: Interactions with the repository.
-        end: Time of the latest interaction with any repository.
-
-    Returns:
-        One number per month and kind, for the same months as `monthly_counts`. `known` tells for how many of these
-        months we saw every closing. Later numbers are too high. GitLab repositories are read in full each time.
-    """
-    items = df[df["kind"].isin(["issues", "pulls"])]
-    if items.empty:
-        return None
-    months = pd.period_range(df["created"].min(), end, freq="M")
-
-    def so_far(times: pd.Series) -> pd.Series:
-        counts = times.dt.to_period("M").value_counts()
-        return counts.reindex(months, fill_value=0).cumsum()
-
-    gitlab = df["repo"].iloc[0].startswith("gl:")
-    return {
-        kind: (so_far(own["created"]) - so_far(own["closed_at"])).tolist()
-        for kind, own in items.groupby("kind")
-    } | {"known": len(months) if gitlab else int((months <= LAST_FULL).sum())}
 
 
 def spread(values: pd.Series, edges: list[float]) -> dict | None:
@@ -345,38 +319,62 @@ def absence_factor(commits: pd.DataFrame) -> int | None:
 def count_kinds(df: pd.DataFrame) -> dict[str, int]:
     """Count the interactions of each kind."""
     counts = df["kind"].value_counts()
-    return {kind: int(counts.get(kind, 0)) for kind in [*WORK, "stars", "forks"]}
+    return {kind: int(counts.get(kind, 0)) for kind in KINDS}
 
 
-def most_work(work: pd.DataFrame, by: str, n: int) -> list[list]:
-    """List who did most, with their commits, pull requests, issues, and comments and reviews together."""
-    table = work.groupby([by, "kind"]).size().unstack(fill_value=0)
-    table = table.reindex(columns=WORK, fill_value=0)
-    table["feedback"] = table.pop("comments") + table.pop("reviews")
-    table = table.assign(total=table.sum(axis=1)).reset_index()
-    table = table.sort_values(["total", by], ascending=[False, True]).head(n)
-    return table.drop(columns="total").to_numpy().tolist()
+def history(
+    df: pd.DataFrame, companies: pd.Series, accounts: dict[str, set]
+) -> dict | None:
+    """List everything that happened on one repository, so that the browser can count any period.
 
+    Args:
+        df: Interactions with the repository, also those of bots, oldest first.
+        companies: Employer of each person.
+        accounts: The names that are certainly those of an account, for `gh` and for `gl`.
 
-def top_people(work: pd.DataFrame, n: int = 10) -> list[list]:
-    """List the people who did most."""
-    # Commits without an account come with an email address, which is nobody's business here.
-    return [
-        [re.sub("@.*", "@…", name), *counts]
-        for name, *counts in most_work(work, "username", n)
-    ]
+    Returns:
+        Four lists with one entry per interaction: `day` (days since the entry before), `kind` (its place in
+        `KINDS`), `who` (its place in `people`) and `item` (its place in `ended`), or -1 if there is none.
+        `people` holds the name, 2 for a bot, 1 for an account or 0 for others, and the employer if we know it.
+        `ended` says for each pull request and issue on which day it was closed, and after how many seconds. It
+        leaves out the seconds if nobody merged the pull request, and is None if the item is still open.
+        `known` is the last day on which we saw every closing, or None if we see all of them.
+    """
+    if df.empty:
+        return None
+    host, start = df["repo"].iloc[0][:2], df["created"].iloc[0].normalize()
 
+    def days(times: pd.Series) -> pd.Series:
+        return (times.dt.normalize() - start).dt.days
 
-def top_organisations(
-    work: pd.DataFrame, companies: pd.Series, n: int = 5
-) -> list[list]:
-    """List the organisations whose people did most, with the number of these people."""
-    work = work.assign(company=work["username"].map(companies))
-    people = work.groupby("company")["username"].nunique()
-    return [
-        [organisation_name(name), int(people[name]), *counts]
-        for name, *counts in most_work(work, "company", n)
-    ]
+    # Nobody needs to know who gave a star.
+    names = df["username"].where(df["bot"] | df["kind"].isin(WORK))
+    who, people = pd.factorize(names, sort=True)
+    bots = set(names[df["bot"]])
+    types = [2 if name in bots else int(name in accounts[host]) for name in people]
+    items = df[df["kind"].isin(["pulls", "issues"])]
+    places = pd.MultiIndex.from_frame(items[["item", "number"]])
+    took = (items["done"] - items["created"]).dt.total_seconds()
+    return {
+        "start": str(start.date()),
+        "known": LAST_FULL if host == "gh" else None,
+        "people": [
+            # Commits without an account may come with an email address, which is nobody's business here.
+            [re.sub("@.*", "@…", name), kind]
+            + ([] if pd.isna(company) else [organisation_name(company)])
+            for name, kind, company in zip(people, types, companies.reindex(people))
+        ],
+        "day": days(df["created"]).diff().fillna(0).astype(int).tolist(),
+        "kind": df["kind"].map(KINDS.index).tolist(),
+        "who": who.tolist(),
+        "item": places.get_indexer(
+            pd.MultiIndex.from_frame(df[["item", "number"]])
+        ).tolist(),
+        "ended": [
+            [int(v) for v in pair if pd.notna(v)] or None
+            for pair in zip(days(items["closed_at"]), took)
+        ],
+    }
 
 
 def handling(df: pd.DataFrame) -> dict:
@@ -388,16 +386,6 @@ def handling(df: pd.DataFrame) -> dict:
         "issueTalk": spread(talk_per_item(df, "issues"), TALK_BINS),
         "reviewed": reviewed(df),
     }
-
-
-def work_summary(df: pd.DataFrame, companies: pd.Series) -> dict:
-    """Describe who did the work and how items were handled in the given period."""
-    work = df[df["kind"].isin(WORK)]
-    return {
-        "people": int(work["username"].nunique()),
-        "contributors": top_people(work),
-        "organisations": top_organisations(work, companies),
-    } | handling(df)
 
 
 def load_users() -> pd.DataFrame:
@@ -779,34 +767,34 @@ def describe_ecosystem(
     }
 
 
-def build() -> tuple[dict, list[dict]]:
-    """Read all CSV files and return the content of `site.json` and of the detail files."""
-    tools, users, df = load_tools(), load_users(), load_interactions()
+def build() -> tuple[dict, dict[str, dict]]:
+    """Read all CSV files and return the content of `site.json` and of the file of each tool, by its slug."""
+    tools, users, everything = load_tools(), load_users(), load_interactions()
     slugs = dict(zip(tools["repo"], tools["slug"]))
-    df = df[df["repo"].isin(slugs)]
-    end = df["created"].max()
+    everything = everything[everything["repo"].isin(slugs)]
+    df = everything[~everything["bot"]]
+    # Count in whole days, as the browser does. The last day counts until its last second.
+    end = df["created"].max().replace(hour=23, minute=59, second=59)
     companies = users.drop_duplicates("username").set_index("username")["company"]
     by_repo = users.explode("repos")
     related = related_tools(by_repo, slugs)
     checks = security_checks()
-    groups = dict(list(df.groupby("repo")))
+    groups = dict(list(everything.groupby("repo")))
+    # A commit may carry a name that is no account, or the account of somebody else. All else takes an account.
+    sure = everything[~everything["kind"].isin(["commits", "stars"])]
+    accounts = sure.groupby(sure["repo"].str[:2])["username"].agg(set).to_dict()
     user_groups = dict(list(by_repo.groupby("repos")))
 
     summaries: list[dict] = []
-    details: list[dict] = [{} for _ in range(N_DETAIL_FILES)]
+    details: dict[str, dict] = {}
     for tool_id, tool in tools.sort_values(
         ["stargazers_count", "slug"], ascending=[False, True]
     ).iterrows():
-        own = groups.get(tool["repo"], df.iloc[:0])
+        own = groups.get(tool["repo"], everything.iloc[:0])
         around = user_groups.get(tool["repo"], users.iloc[:0])
-        start, monthly = monthly_counts(own, end)
-        part = len(summaries) % N_DETAIL_FILES
-        summaries.append(describe_tool(tool, own, around, end) | {"part": part})
-        details[part][tool["slug"]] = {
-            "monthly": {"start": start, **monthly},
-            "year": work_summary(in_year(own, end), companies),
-            "all": work_summary(own, companies),
-            "open": still_open(own, end),
+        summaries.append(describe_tool(tool, own[~own["bot"]], around, end))
+        details[tool["slug"]] = {
+            "history": history(own, companies, accounts),
             "users": count_people(around),
             "security": checks.get(tool_id),
             "related": related.get(tool["slug"], []),
@@ -816,9 +804,11 @@ def build() -> tuple[dict, list[dict]]:
     site = {
         "updated": updated[:10],
         "end": end.date().isoformat(),
+        "known": LAST_FULL,
         "installMonths": install_months(tools.columns),
         "tools": summaries,
-        "ecosystem": describe_ecosystem(df, users, tools, end),
+        "ecosystem": describe_ecosystem(df, users, tools, end)
+        | {"typicalWithBots": handling(everything)},
     }
     return site, details
 
@@ -834,17 +824,17 @@ def cli(out_dir: Path):
     """Write the JSON files that the website reads."""
     site, details = build()
     out_dir.mkdir(parents=True, exist_ok=True)
-    files = {"site.json": site} | {
-        f"details-{i}.json": part for i, part in enumerate(details)
-    }
+    files = {"site": site} | {f"tool-{slug}": own for slug, own in details.items()}
+    size = 0
     for name, content in files.items():
-        path = out_dir / name
         # `allow_nan=False` stops the build if a missing value was not handled.
         text = json.dumps(
             content, ensure_ascii=False, separators=(",", ":"), allow_nan=False
         )
+        path = out_dir / f"{name}.json"
         path.write_text(text + "\n", encoding="utf-8", newline="\n")
-        click.echo(f"{path}: {len(text) / 1000:,.0f} kB")
+        size += len(text)
+    click.echo(f"{out_dir}: {len(files)} files, {size / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

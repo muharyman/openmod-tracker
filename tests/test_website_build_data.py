@@ -10,6 +10,8 @@ The second part builds the real files and compares them with the CSV files and w
 
 import json
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,9 +33,9 @@ END = pd.Timestamp("2026-09-26 12:00")
 COLUMNS = "username interaction subtype number created closed merged repo".split()
 
 
-def row(name, interaction, subtype=None, number=None, closed=None, merged=None):
-    """Describe something that a person did on the first day of 2026."""
-    created = "2026-01-01"
+def row(name, interaction, subtype=None, number=None, closed=None, merged=None, day=1):
+    """Describe something that a person did in January 2026."""
+    created = f"2026-01-{day:02}"
     return (name, interaction, subtype, number, created, closed, merged, "gh:a/b")
 
 
@@ -42,6 +44,34 @@ def interactions(tmp_path: Path, rows: list[tuple]) -> pd.DataFrame:
     path = tmp_path / "repo_interactions.csv"
     pd.DataFrame(rows, columns=COLUMNS).to_csv(path, index=False)
     return build_data.load_interactions(path)
+
+
+@pytest.fixture
+def browser(tmp_path):
+    """Run a function in JavaScript with the script that counts any period in the browser."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("This needs Node.js.")
+    shutil.copy(WEBSITE_DIR / "public/js/history.js", tmp_path / "history.mjs")
+
+    def run(function: str, *args):
+        (tmp_path / "run.mjs").write_text(
+            "import { readFileSync } from 'node:fs';\n"
+            "import * as js from './history.mjs';\n"
+            f"const run = {function};\n"
+            "console.log(JSON.stringify(run(...JSON.parse(readFileSync(0)))));\n"
+        )
+        result = subprocess.run(
+            [node, "run.mjs"],
+            input=json.dumps(args),
+            cwd=tmp_path,
+            check=True,
+            stdout=subprocess.PIPE,
+            encoding="utf-8",
+        )
+        return json.loads(result.stdout)
+
+    return run
 
 
 class TestText:
@@ -165,10 +195,11 @@ class TestInteractions:
     @pytest.mark.parametrize(
         "name", ["dependabot[bot]", "my-bot", "Copilot", "codecov"]
     )
-    def test_bots_are_left_out(self, tmp_path, name):
+    def test_bots_are_marked(self, tmp_path, name):
         """Work by software is not work by people."""
         rows = [row(user, "pr", "comment", 1) for user in ["ann", name]]
-        assert interactions(tmp_path, rows)["username"].tolist() == ["ann"]
+        df = interactions(tmp_path, rows)
+        assert dict(zip(df["username"], df["bot"])) == {"ann": False, name: True}
 
     def test_commits_without_account_stay(self, tmp_path):
         """A commit counts although its author has no account. A comment without author does not."""
@@ -236,20 +267,6 @@ class TestPeriods:
         """A tool that we cannot follow has no months."""
         assert build_data.monthly_counts(work.iloc[:0], END) == (None, {})
 
-    @pytest.mark.parametrize(("repo", "known"), [("gh:a/b", 2), ("gl:a/b", 5)])
-    def test_still_open(self, repo, known):
-        """An item is open from the month in which it began until the month in which somebody closed it."""
-        opened = pd.to_datetime(["2026-04-30", "2026-05-02", "2026-07-01"])
-        closed = pd.to_datetime([None, "2026-07-31", None])
-        items = {"kind": "issues", "created": opened, "closed_at": closed}
-        end = pd.Timestamp("2026-08-15")
-        result = build_data.still_open(pd.DataFrame(items | {"repo": repo}), end)
-        assert result == {"issues": [1, 2, 2, 2, 2], "known": known}
-
-    def test_still_open_without_items(self, work):
-        """A repository without issues and pull requests has no such numbers."""
-        assert build_data.still_open(work, END) is None
-
     def test_per_year(self):
         """Each year counts its own people, and the last year has the same months of the year before."""
         rows = [
@@ -311,39 +328,6 @@ class TestPeople:
         commits = pd.DataFrame({"username": pd.Series(authors, dtype=object)})
         assert build_data.absence_factor(commits) == expected
 
-    def test_top_people(self):
-        """People are sorted by everything they did, then by name."""
-        work = pd.DataFrame(
-            {
-                "username": ["bob", "bob", "ann", "ann", "cem"],
-                "kind": ["commits", "reviews", "comments", "reviews", "issues"],
-            }
-        )
-        assert build_data.top_people(work) == [
-            ["ann", 0, 0, 0, 2],
-            ["bob", 1, 0, 0, 1],
-            ["cem", 0, 0, 1, 0],
-        ]
-
-    def test_top_people_without_account(self):
-        """A commit without an account shows the start of the email address only."""
-        work = pd.DataFrame({"username": ["ann@home.org", "ann"], "kind": "commits"})
-        assert build_data.top_people(work) == [
-            ["ann", 1, 0, 0, 0],
-            ["ann@…", 1, 0, 0, 0],
-        ]
-
-    def test_top_organisations(self):
-        """Organisations are sorted by the work of their people, then by name."""
-        names = ["ann", "bob", "cem", "cem", "dee"]
-        work = pd.DataFrame({"username": names, "kind": "commits"})
-        companies = pd.Series({"ann": "mit", "bob": "mit", "cem": "dtu", "eve": "kth"})
-        assert build_data.top_organisations(work, companies) == [
-            ["DTU", 1, 2, 0, 0, 0],
-            ["MIT", 2, 2, 0, 0, 0],
-        ]
-        assert build_data.top_organisations(work[4:], companies) == []
-
     def test_count_people(self):
         """The most frequent employer comes first, and equal ones are sorted by name."""
         people = {"company": ["mit", "kth", "dtu", "kth", None], "location": "DEU"}
@@ -384,6 +368,99 @@ class TestPeople:
         }
 
 
+class TestHistory:
+    """The list of everything that happened on a repository, and the script that counts it."""
+
+    @pytest.fixture
+    def lists(self, tmp_path):
+        """A repository with a merged pull request, an open issue and a rejected offer of a bot."""
+        merged = "2026-01-03 06:00"
+        rows = [
+            row("ann", "pr", "author", 7, closed=merged, merged=merged),
+            row("bob", "issue", "author", 7, day=2),
+            row("bob", "pr", "review", 7, day=2),
+            row("cem@home.org", "commit", "default_branch", day=4),
+            row("dee", "stargazer", day=5),
+            row("my-bot", "pr", "author", 8, closed="2026-01-07", day=6),
+        ]
+        df, accounts = interactions(tmp_path, rows), {"gh": {"ann", "bob", "my-bot"}}
+        return build_data.history(df, pd.Series({"ann": "mit"}), accounts)
+
+    def test_history(self, lists):
+        """It says when, what, who and on which item, and shows no email address and no name of a star."""
+        assert lists == {
+            "start": "2026-01-01",
+            "known": build_data.LAST_FULL,
+            "people": [["ann", 1, "MIT"], ["bob", 1], ["cem@…", 0], ["my-bot", 2]],
+            "day": [0, 1, 0, 2, 1, 1],
+            "kind": [1, *lists["kind"][1:3], 0, 5, 1],
+            "who": [0, 1, 1, 2, -1, 3],
+            "item": [0, *lists["item"][1:3], -1, -1, 2],
+            "ended": [[2, 54 * 3600], None, [6]],
+        }
+        # The issue and the review began at the same moment.
+        assert set(zip(lists["kind"][1:3], lists["item"][1:3])) == {(2, 1), (4, 0)}
+
+    def test_history_of_nothing(self, tmp_path):
+        """A tool that we cannot follow has no history."""
+        df = interactions(tmp_path, [row("ann", "fork")])
+        assert build_data.history(df[:0], pd.Series(), {}) is None
+
+    def test_summary(self, browser, lists):
+        """The browser counts bots only if somebody wants to see them."""
+        function = """(lists) => [false, true].map((bots) => {
+          const h = js.read(lists), days = js.cut('2026-01-01', '2026-01-07', 'day');
+          const { people, employers, merge, reviewed } = js.summary(h, '2026-01-01', '2026-01-06', bots);
+          return {
+            people: people.map(({ key, values }) => [key.name, ...values]),
+            employers: employers.map(({ key }) => key),
+            open: js.stillOpen(h, 'pulls', days, bots),
+            stars: js.count(h, ['stars'], days, bots),
+            merge, reviewed,
+          };
+        })"""
+        without, with_bots = browser(function, lists)
+        assert without == {
+            "people": [["bob", 0, 0, 1, 1], ["ann", 0, 1, 0, 0], ["cem@…", 1, 0, 0, 0]],
+            "employers": ["MIT"],
+            "open": [1, 1, 0, 0, 0, 0, 0],
+            "stars": {"added": [0, 0, 0, 0, 1, 1, 1], "each": [0, 0, 0, 0, 1, 0, 0]},
+            "merge": {"n": 1, "median": 2.25, "bins": [0, 1, 0, 0, 0, 0]},
+            "reviewed": {"n": 1, "of": 1},
+        }
+        assert with_bots == without | {
+            "people": [*without["people"], ["my-bot", 0, 1, 0, 0]],
+            "open": [1, 1, 0, 0, 0, 1, 0],
+            "reviewed": {"n": 1, "of": 2},
+        }
+
+    @pytest.mark.parametrize(
+        ("unit", "expected"),
+        [
+            ("day", [["12-30", "12-30", True], ["12-31", "12-31", True]]),
+            ("week", [["12-30", "01-05", True], ["01-06", "01-12", True]]),
+            ("month", [["12-30", "12-31", False], ["01-01", "01-12", False]]),
+            ("year", [["12-30", "12-31", False], ["01-01", "01-12", False]]),
+        ],
+    )
+    def test_cut(self, browser, unit, expected):
+        """A period is cut into units, and those at its ends may not be whole."""
+        units = browser(
+            "(...args) => js.cut(...args)", "2025-12-30", "2026-01-12", unit
+        )
+        short = [[u["first"][5:], u["last"][5:], u["whole"]] for u in units]
+        assert short[:2] == expected
+        assert len(units) == (14 if unit == "day" else 2)
+
+    def test_years_before(self, browser):
+        """The year before a leap day ends on the last day of February."""
+        days = browser(
+            "(days) => days.map((d) => js.yearsBefore(d, 1))",
+            ["2024-02-29", "2026-09-26"],
+        )
+        assert days == ["2023-02-28", "2025-09-26"]
+
+
 @pytest.fixture(scope="module")
 def built():
     """Build everything once."""
@@ -399,7 +476,32 @@ def tools(built):
 @pytest.fixture(scope="module")
 def details(built):
     """The details of all tools, by address."""
-    return {slug: detail for part in built[1] for slug, detail in part.items()}
+    return built[1]
+
+
+@pytest.fixture(scope="module")
+def events(details):
+    """The histories of all tools, read back into one row per interaction."""
+    tables = []
+    for slug, history in (
+        (k, d["history"]) for k, d in details.items() if d["history"]
+    ):
+        bots = [person[1] == 2 for person in history["people"]] + [False]
+        table = {
+            "tool": slug,
+            "day": pd.Timestamp(history["start"])
+            + pd.to_timedelta(np.cumsum(history["day"]), "D"),
+            "kind": [build_data.KINDS[kind] for kind in history["kind"]],
+            "bot": [bots[who] for who in history["who"]],
+        }
+        tables.append(pd.DataFrame(table))
+    return pd.concat(tables)
+
+
+@pytest.fixture(scope="module")
+def everything():
+    """All interactions in the CSV file."""
+    return build_data.load_interactions()
 
 
 @pytest.fixture(scope="module")
@@ -428,11 +530,7 @@ class TestFiles:
         stats = pd.read_csv(INVENTORY_DIR / "stats.csv", index_col="id")
         assert len(tools) == len(stats)
         assert tools.keys() == details.keys()
-
-    def test_parts(self, built):
-        """The summary says in which file the details are."""
-        site, parts = built
-        assert all(tool["slug"] in parts[tool["part"]] for tool in site["tools"])
+        assert all(re.fullmatch(r"[a-z\d-]+", slug) for slug in tools)  # A file name.
 
     def test_every_listed_tool_is_explained(self, built, tools):
         """Each tool on our lists is either shown or left out for a reason."""
@@ -474,21 +572,82 @@ class TestFiles:
     def test_the_year_adds_up(self, built, tools):
         """The tools together did as much as the ecosystem."""
         year = built[0]["ecosystem"]["year"]
-        for kind in [*build_data.WORK, "stars", "forks"]:
+        for kind in build_data.KINDS:
             assert sum(tool["year"][kind] for tool in tools.values()) == year[kind]
 
-    def test_the_years_add_up(self, built, details):
+    def test_the_years_add_up(self, built, events):
         """The tools together did as much in each year as the ecosystem."""
-        years = built[0]["ecosystem"]["years"]
-        for kind in [*build_data.WORK, "stars", "forks"]:
-            own = [tool["monthly"] for tool in details.values()]
-            months = [
-                pd.Series(m[kind], pd.period_range(m["start"], None, len(m[kind]), "M"))
-                for m in own
-                if kind in m
+        years, people = built[0]["ecosystem"]["years"], events[~events["bot"]]
+        table = pd.crosstab(people["day"].dt.year, people["kind"])
+        for kind in build_data.KINDS:
+            assert table.loc[years["start"] :, kind].tolist() == years[kind]
+
+    def test_the_browser_agrees(self, browser, built, tools, details):
+        """The charts of each tool, which the browser counts, have the same numbers as the rest of the site."""
+        function = """(tools, end, kinds) => tools.map((lists) => {
+          if (!lists) return null;
+          const h = js.read(lists), all = js.summary(h, h.start, end);
+          const years = [0, 1].map((n) => ({ first: js.addDays(js.yearsBefore(end, n + 1), 1), last: js.yearsBefore(end, n) }));
+          return {
+            years: years.map((year) => Object.fromEntries(kinds.map((kind) => [kind, js.count(h, [kind], [year]).each[0]]))),
+            people: years.map(({ first, last }) => js.summary(h, first, last).people.length),
+            days: [all.merge, all.close].map((p) => (p?.n >= 5 ? p.median : null)),
+          };
+        })"""
+        lists = [details[slug]["history"] for slug in tools]
+        counted = browser(function, lists, built[0]["end"], build_data.KINDS)
+        for tool, own in zip(tools.values(), counted):
+            assert tool["tracked"] == (own is not None)
+            if own:
+                assert own["years"] == [tool["year"], tool["before"]]
+                assert own["people"] == [tool["people"], tool["peopleBefore"]]
+                assert own["days"] == pytest.approx(
+                    [tool["mergeDays"], tool["closeDays"]], abs=1e-3
+                )
+
+    @pytest.mark.parametrize("slug", ["pypsa", "mosaik"])
+    @pytest.mark.parametrize("bots", [False, True])
+    def test_any_period(self, browser, everything, tools, details, slug, bots):
+        """A period that somebody chooses has the numbers of the CSV file, with and without bots."""
+        first, last = "2023-11-08", "2025-03-19"
+        function = """(lists, from, to, bots, kinds) => {
+          const h = js.read(lists), weeks = js.cut(from, to, 'week'), { people, ...more } = js.summary(h, from, to, bots);
+          return {
+            ends: weeks.map((week) => week.last),
+            weeks: Object.fromEntries(kinds.map((kind) => [kind, js.count(h, [kind], weeks, bots).each])),
+            open: Object.fromEntries(['pulls', 'issues'].map((kind) => [kind, js.stillOpen(h, kind, weeks, bots)])),
+            people: people.map(({ values }) => values.reduce((a, b) => a + b)),
+            more,
+          };
+        }"""
+        new = browser(
+            function, details[slug]["history"], first, last, bots, build_data.KINDS
+        )
+        own = everything[everything["repo"] == build_data.repo_key(tools[slug]["url"])]
+        own = own[bots | ~own["bot"]]
+        days = own["created"].dt.normalize()
+        period = own[days.between(first, last)]
+        week = (pd.Timestamp(last) - days[period.index]).dt.days // 7
+        weeks = pd.crosstab(week, period["kind"]).reindex(
+            index=range(len(new["ends"]) - 1, -1, -1),
+            columns=build_data.KINDS,
+            fill_value=0,
+        )
+        assert new["weeks"] == weeks.to_dict("list")
+        for kind, still_open in new["open"].items():
+            items = own[own["kind"] == kind]
+            assert still_open == [
+                sum(items["created"].dt.normalize() <= end)
+                - sum(items["closed_at"].dt.normalize() <= end)
+                for end in new["ends"]
             ]
-            total = pd.concat(months).groupby(lambda month: month.year).sum()
-            assert total.loc[years["start"] :].tolist() == years[kind]
+        work = period[period["kind"].isin(build_data.WORK)]
+        assert new["people"] == work["username"].value_counts().tolist()
+        old = build_data.handling(period)
+        assert new["more"]["reviewed"] == old.pop("reviewed")
+        for key, numbers in old.items():
+            median = pytest.approx(numbers["median"], abs=0.051)
+            assert new["more"][key] == numbers | {"median": median}
 
     @pytest.mark.parametrize(
         ("column", "key", "scale"),
@@ -519,19 +678,22 @@ class TestFiles:
         old = old_table[column].dt.strftime("%Y-%m-%d").to_dict()
         assert old == {slug: tool[column.lower()] for slug, tool in tools.items()}
 
-    def test_same_history_as_streamlit(self, tools, details):
-        """Stars and forks per month equal those on the deep-dive page, tool by tool."""
+    def test_same_history_as_streamlit(self, tools, events):
+        """Stars and forks per day equal those on the deep-dive page, tool by tool, also with bots."""
         page = load_module_from_file(
             WEBSITE_DIR / "pages" / "🔍_Tool_Deep_Dive.py", "old_deep_dive"
         )
-        df = page.util.exclude_bot_interactions(page.load_repo_interactions())
+        df = page.load_repo_interactions()
+        people = page.util.exclude_bot_interactions(df)
         for slug in ["pypsa", "calliope", "powsybl"]:
-            own = page.filter_interactions_by_repo(
-                df, page.url_to_repo(tools[slug]["url"])
-            )
-            old = page.get_totals(own, "created", "1ME")
-            for column, key in {"Total Stars": "stars", "Total Forks": "forks"}.items():
-                new = details[slug]["monthly"][key]
-                assert np.trim_zeros(
-                    old[column].fillna(0).astype(int).tolist()
-                ) == np.trim_zeros(new)
+            repo = page.url_to_repo(tools[slug]["url"])
+            for bots, rows in {False: people, True: df}.items():
+                own = page.filter_interactions_by_repo(rows, repo)
+                old = page.get_totals(own, "created", "1D")
+                new = events[(events["tool"] == slug) & (bots | ~events["bot"])]
+                for column, kind in [
+                    ("Total Stars", "stars"),
+                    ("Total Forks", "forks"),
+                ]:
+                    days = new.loc[new["kind"] == kind, "day"].value_counts()
+                    assert days.to_dict() == old[column][old[column] > 0].to_dict()

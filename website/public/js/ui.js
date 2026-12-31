@@ -23,9 +23,7 @@ export const month = (m) => `${MONTHS[m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
 export const monthShort = (m) => `${MONTHS[m.slice(5, 7) - 1].slice(0, 3)} ${m.slice(0, 4)}`;
 /** "2026-09-26" to "26 Sep 2026". */
 export const day = (d) => (d ? `${+d.slice(8, 10)} ${monthShort(d)}` : 'No data');
-/** The month that lies `n` months after `m`, both as "2026-09". */
-export const addMonths = (m, n) => { const i = +m.slice(0, 4) * 12 + (m.slice(5, 7) - 1) + n; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`; };
-export const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+export { addDays, addMonths } from './history.js';
 
 /** "up 23%" or "down 4%", or words when a percentage would say little. */
 export const change = (now, before) => {
